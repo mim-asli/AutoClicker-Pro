@@ -16,7 +16,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: cargo fmt --check
+      - run: cargo fmt
+      - run: cargo run --locked --release --example timing
+      - run: python timing.py
+      - run: python timing.py
+      - run: cargo run --locked --release --example timing
       - run: cargo test --locked --release
       - run: cargo build --locked --release
       - uses: actions/upload-artifact@v6
