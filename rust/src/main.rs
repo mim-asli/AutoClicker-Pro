@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod engine;
 mod view;
+mod picker;
 
 use autoclicker_pro::{clock, delay, micros, parse_clock, sample, DAY};
 use engine::{Plan, Point, Progress};
@@ -100,6 +101,8 @@ struct App {
     key: usize,
     registered: bool,
     picking: bool,
+    overlay:isize,
+    pressed_point:Option<Point>,
     tray: bool,
     dry: bool,
     bg: isize,
@@ -368,34 +371,7 @@ impl App {
             }
             self.labels(w);
         }
-        if self.picking {
-            if GetAsyncKeyState(VK_ESCAPE as i32) < 0 {
-                self.picking = false;
-                self.labels(w);
-                set(w, 13, "");
-            } else if GetAsyncKeyState(VK_SPACE as i32) < 0 {
-                let mut pt = zeroed();
-                if GetPhysicalCursorPos(&mut pt) != 0 {
-                    let mut s = if self.mode == 2 {
-                        get(w, 30)
-                    } else {
-                        String::new()
-                    };
-                    if !s.is_empty() {
-                        s.push_str("\r\n");
-                    }
-                    s.push_str(&format!("{}, {}", pt.x, pt.y));
-                    set(w, 30, &s);
-                    if self.mode == 0 {
-                        self.mode = 1;
-                    }
-                    self.picking = false;
-                    set(w, 13, "");
-                    self.labels(w);
-                }
-            }
-            return;
-        }
+        if self.picking {return;}
         if self.worker.as_ref().is_some_and(|j| j.is_finished()) {
             let result = self
                 .worker
@@ -493,22 +469,7 @@ impl App {
                 set(w, 13, "");
             }
             61..=62 => self.mode = (62 - id) as usize,
-            45 => {
-                self.picking = !self.picking;
-                set(
-                    w,
-                    13,
-                    if self.picking {
-                        self.tr(
-                            "ماوس را حرکت دهید و فاصله را بزنید • لغو با Esc",
-                            "Move mouse, then Space to pick or Esc to cancel",
-                        )
-                    } else {
-                        ""
-                    },
-                );
-                SetFocus(w);
-            }
+            45 => {self.pick(w);return;}
             46 => self.scheduled = !self.scheduled,
             47 => self.jitter = !self.jitter,
             48 => set(w, 30, ""),
@@ -599,6 +560,7 @@ unsafe extern "system" fn proc(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT if a.bg != 0 => {
                 return Some(a.edit_color(wp as _, lp as _))
             }
+            WM_CLOSE if a.picking => {PostMessageW(a.overlay as HWND,WM_CLOSE,0,0);}
             WM_CLOSE => {
                 a.picking = false;
                 a.labels(w);
@@ -677,7 +639,7 @@ unsafe fn create() -> HWND {
     CreateWindowExW(
         0,
         class.as_ptr(),
-        wide("AutoClicker Pro 2.0.2").as_ptr(),
+        wide("AutoClicker Pro 2.0.3").as_ptr(),
         style,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -698,7 +660,7 @@ fn main() {
         ShowWindow(w, SW_SHOW);
         let mut msg = zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-            if IsDialogMessageW(w, &msg) == 0 {
+            if APP.with(|a| a.borrow().picking) || IsDialogMessageW(w, &msg) == 0 {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -731,7 +693,26 @@ mod tests {
             SendMessageW(w, WM_COMMAND, 61, 0);
             SendMessageW(w, WM_COMMAND, 71, 0);
             assert_eq!(get(w, 30), "");
-            set(w, 30, "10, 20\r\n30, 40");
+            // Exercise actual window messages without injecting desktop input.
+            let open_picker=|| {
+                SendMessageW(w,WM_COMMAND,45,0);
+                let popup=APP.with(|cell|cell.borrow().overlay as HWND);
+                assert!(!popup.is_null());
+                popup
+            };
+            for (x,y) in [(10i32,20i32),(30,40)]{
+                let popup=open_picker();
+                let mut pt=POINT{x,y};
+                ScreenToClient(popup,&mut pt);
+                let pos=(pt.x | (pt.y<<16)) as isize;
+                SendMessageW(popup,WM_LBUTTONDOWN,0,pos);
+                SendMessageW(popup,WM_LBUTTONUP,0,pos+1);
+                assert_eq!(IsWindow(popup),0);
+            }
+            assert_eq!(get(w,30),"10, 20\r\n30, 40");
+            SendMessageW(open_picker(),WM_RBUTTONUP,0,0);
+            SendMessageW(open_picker(),WM_KEYDOWN,VK_ESCAPE as usize,0);
+            assert_eq!(get(w,30),"10, 20\r\n30, 40");
             set(w, 20, "120");
             APP.with(|cell| {
                 let a = cell.borrow();
@@ -750,6 +731,9 @@ mod tests {
             APP.with(|cell| assert!(!cell.borrow().scheduled));
             SendMessageW(w, WM_COMMAND, 62, 0);
             assert_eq!(get(w, 45), "Pick point");
+            SendMessageW(open_picker(),WM_KEYDOWN,VK_SPACE as usize,0);
+            assert_eq!(APP.with(|cell| cell.borrow().mode),1);
+            assert_eq!(parse_points(&get(w,30)).unwrap().len(),1);
             SendMessageW(w, WM_COMMAND, 41, 0);
             assert_eq!(get(w, 41), "Dark");
             SendMessageW(w, WM_COMMAND, 49, 0);

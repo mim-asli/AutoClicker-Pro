@@ -1,4 +1,4 @@
-# AutoClicker Pro 2.0.2 • Windows x64 beta
+# AutoClicker Pro 2.0.3 • Windows x64 beta
 
 این نسخه مستقل از پایتون است. در [اجراهای ویندوز](https://github.com/mim-asli/AutoClicker-Pro/actions/workflows/rust-windows.yml?query=branch%3Arust-rewrite) آخرین اجرای موفق شاخهٔ `rust-rewrite` را باز کنید. پس از ورود به گیت‌هاب، از بخش Artifacts یکی از دو فایل زیر را بگیرید و از حالت فشرده خارج کنید.
 
@@ -18,7 +18,7 @@
 
 - برای شروع، «تست بدون کلیک» را بزنید. این آزمون دو ثانیه‌ای تنها زمان‌بندی را می‌سنجد. نرخ نمایش‌داده‌شده تعداد کلیک‌های دریافت‌شده توسط برنامهٔ مقصد نیست.
 - برای اولین اجرای واقعی، مدت را روی ۱ ثانیه تنظیم کنید و یک پنجرهٔ آزمایشی را هدف بگیرید. در حالت مکان فعلی ابتدا نشانگر را به مقصد ببرید و از F6 استفاده کنید. برای توقف مجدد کلید را بزنید. علامت ! یعنی میانبر ثبت نشده است و باید قبل از شروع، کلید دیگری را انتخاب کنید.
-- برای نقطهٔ ثابت در تب اول و برای فهرست نقاط در تب دوم، «انتخاب نقطه» یا «افزودن نقطه» را بزنید، نشانگر را حرکت دهید و Space را بزنید. Esc انتخاب را لغو می‌کند. در حالت توالی می‌توانید چند نقطه اضافه کنید. هر خط شامل دو عدد صحیح با کامای انگلیسی است. مختصات منفی هم پذیرفته می‌شود.
+- برای نقطهٔ ثابت در تب اول و برای فهرست نقاط در تب دوم، «انتخاب نقطه» یا «افزودن نقطه» را بزنید، پنجرهٔ برنامه پنهان می‌شود. روی مقصد کلیک چپ کنید یا Space بزنید. راست‌کلیک یا Esc انتخاب را لغو می‌کند. برای هر نقطه دوباره «افزودن نقطه» را بزنید. در حالت توالی می‌توانید چند نقطه اضافه کنید. هر خط شامل دو عدد صحیح با کامای انگلیسی است. مختصات منفی هم پذیرفته می‌شود.
 - حالت توالی هر نقطه را یک بار به ترتیب اجرا می‌کند. در دو حالت دیگر، مدت صفر به معنی تکرار تا توقف دستی است. هنگام فعال بودن گزینهٔ تصادفی، فاصله تا ۱۰ میلی‌ثانیه کم یا زیاد می‌شود.
 - «بررسی زمان» یک درخواست به ntp.time.ir می‌فرستد. اختلاف معتبر را در برنامه اعمال می‌کند و ساعت ویندوز را تغییر نمی‌دهد. با «بازنشانی» به ساعت سیستم برگردید. برای زمان‌بندی، کلید «زمان‌بندی شروع» را روشن کنید و از ارقام انگلیسی و قالب `09:00:00.123456` استفاده کنید. آفست منفی اجرا را جلو می‌اندازد. اگر زمان گذشته باشد، شمارش معکوس تا روز بعد خواهد بود.
 - فعال‌سازی CSV اختیاری است. زمان‌های ثبت‌شده متعلق به فراخوانی ویندوز هستند. برای خروج کامل، روی آیکون کنار ساعت راست‌کلیک کنید و «خروج» را بزنید. بستن پنجره کلیک را متوقف نمی‌کند.
@@ -35,7 +35,7 @@ cargo build --locked --release
 .\target\release\AutoClickerPro.exe
 ```
 
-Use **English** to switch language. Auto click repeats at the cursor or a fixed point. Point sequence runs a list once, with scheduling enabled by default. Each tab retains its own inputs for the session. Stop before switching tabs. Settings contains the hotkey, appearance, sound, CSV and NTP controls. Starting clicks is disabled there. Select a mouse button, single or double, and an interval in milliseconds (0.1–3,600,000). For a safe first check run **Timing test**. For actual input, set a short duration and use F6 with the pointer over a harmless target. Fixed and sequence positions use physical desktop pixels. Select **Pick**, move the pointer and press Space without changing focus. The sequence runs once. A double sends two down/up pairs per step.
+Use **English** to switch language. Auto click repeats at the cursor or a fixed point. Point sequence runs a list once, with scheduling enabled by default. Each tab retains its own inputs for the session. Stop before switching tabs. Settings contains the hotkey, appearance, sound, CSV and NTP controls. Starting clicks is disabled there. Select a mouse button, single or double, and an interval in milliseconds (0.1–3,600,000). For a safe first check run **Timing test**. For actual input, set a short duration and use F6 with the pointer over a harmless target. Fixed and sequence positions use physical desktop pixels. Select **Pick point** or **Add point**. Left-click on the overlay or press Space to save a point. Right-click or Esc cancels. Repeat for each point. The sequence runs once. A double sends two down/up pairs per step.
 
 The app uses a monotonic deadline after Start. Changes to system time, time zone or daylight saving after arming require stopping and rearming. Recheck the countdown before leaving it running. NTP is optional, uses one unauthenticated IPv4 sample over UDP 123, and rejects offsets over 60 seconds. Failed checks clear the correction. Positive manual offsets delay the target and negative values advance it. Microsecond input resolution does not guarantee microsecond delivery.
 

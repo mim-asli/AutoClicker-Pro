@@ -487,7 +487,7 @@ impl App {
             DT_LEFT,
         );
         d.label(
-            "WINDOWS    /    2.0.2",
+            "WINDOWS    /    2.0.3",
             78,
             40,
             200,
