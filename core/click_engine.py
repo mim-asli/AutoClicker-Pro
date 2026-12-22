@@ -46,7 +46,8 @@ except Exception:
 
 def win32_fast_click(button="left", click_type="Single", x=None, y=None):
     if x is not None and y is not None:
-        ctypes.windll.user32.SetCursorPos(int(x), int(y))
+        if not ctypes.windll.user32.SetCursorPos(int(x), int(y)):
+            raise OSError("SetCursorPos failed")
 
     down_flag = MOUSEEVENTF_LEFTDOWN
     up_flag = MOUSEEVENTF_LEFTUP
@@ -62,28 +63,42 @@ def win32_fast_click(button="left", click_type="Single", x=None, y=None):
 
     if click_type == "Double":
         inputs = (INPUT * 4)(inp_down, inp_up, inp_down, inp_up)
-        ctypes.windll.user32.SendInput(4, ctypes.byref(inputs), ctypes.sizeof(INPUT))
     else:
         inputs = (INPUT * 2)(inp_down, inp_up)
-        ctypes.windll.user32.SendInput(2, ctypes.byref(inputs), ctypes.sizeof(INPUT))
+
+    sent = ctypes.windll.user32.SendInput(len(inputs), inputs, ctypes.sizeof(INPUT))
+    if sent != len(inputs):
+        # An incomplete pair can leave a mouse button held down.
+        if sent % 2:
+            ctypes.windll.user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
+        raise OSError(f"SendInput: {sent}/{len(inputs)} events")
+    return sent // 2
 
 
 def high_precision_sleep(seconds, stop_event=None):
-    """تایمر ترکیبی دقیق با قابلیت توقف فوری و جلوگیری از مصرف بالای CPU"""
-    if seconds <= 0:
-        return
-
+    """Wait interruptibly, spinning only for the final fraction of a millisecond."""
     end = time.perf_counter() + seconds
-    while True:
-        if stop_event is not None and stop_event.is_set():
+    while stop_event is None or not stop_event.is_set():
+        remaining = end - time.perf_counter()
+        if remaining <= 0:
             return
-        rem = end - time.perf_counter()
-        if rem <= 0:
-            return
-        if rem > 0.005:
-            sleep_chunk = rem - 0.003
-            if stop_event is not None:
-                if stop_event.wait(timeout=sleep_chunk):
-                    return
-            else:
-                time.sleep(min(sleep_chunk, 0.05))
+        if remaining > 0.0005:
+            if stop_event is None:
+                time.sleep(remaining - 0.0003)
+            elif stop_event.wait(remaining - 0.0003):
+                return
+
+
+def wait_until(target, stop_event):
+    """Recheck wall time periodically and use a short final wait near the deadline."""
+    import datetime
+
+    while not stop_event.is_set():
+        remaining = (target - datetime.datetime.now()).total_seconds()
+        if remaining <= 0:
+            return True
+        if remaining > 0.025:
+            stop_event.wait(min(0.2, remaining - 0.020))
+        else:
+            high_precision_sleep(remaining, stop_event)
+    return False
