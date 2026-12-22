@@ -24,3 +24,10 @@ jobs:
           name: AutoClicker-Pro-Windows-x64
           path: rust/target/release/AutoClickerPro.exe
           if-no-files-found: error
+      - name: Build MSI and test install, shortcuts and uninstall
+        run: ./installer/build.ps1 -TestInstall
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AutoClicker-Pro-MSI-x64
+          path: rust/target/release/AutoClickerPro-*-x64.msi
+          if-no-files-found: error
