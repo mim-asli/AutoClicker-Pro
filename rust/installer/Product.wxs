@@ -1,0 +1,39 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="AutoClicker Pro 2" Manufacturer="mim-asli" Language="1033"
+           Version="$(var.ProductVersion)" UpgradeCode="E615A185-9360-45BB-AD3A-BC599A05C5CF"
+           Scope="perMachine" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="App.ico" SourceFile="..\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="App.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mim-asli/AutoClicker-Pro" />
+
+    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AutoClicker Pro 2">
+        <Component Id="App" Guid="03AE5770-86C5-4489-A50D-0E983D1D5996">
+          <File Id="Program" Source="target\release\AutoClickerPro.exe" KeyPath="yes">
+            <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="AutoClicker Pro 2"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="App.ico" />
+            <Shortcut Id="StartLink" Directory="ProgramMenuFolder" Name="AutoClicker Pro 2"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="App.ico" />
+          </File>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main" Title="AutoClicker Pro 2" Level="1">
+      <ComponentRef Id="App" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <!-- No license dialog: this project does not supply a license agreement. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog"
+               Value="InstallDirDlg" Order="999" Condition="NOT Installed AND NOT PATCH" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog"
+               Value="WelcomeDlg" Order="999" />
+    </UI>
+  </Package>
+</Wix>

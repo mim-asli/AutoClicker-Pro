@@ -1,0 +1,38 @@
+name: Rust Windows
+on:
+  push:
+    branches: [rust-rewrite, main]
+    paths: ['rust/**', '.github/workflows/rust-windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AutoClicker-Pro-Windows-x64
+          path: rust/target/release/AutoClickerPro.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ClickTest-Windows-x64
+          path: rust/target/release/ClickTest.exe
+          if-no-files-found: error
+      - name: Build MSI and test install, shortcuts and uninstall
+        run: ./installer/build.ps1 -TestInstall
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AutoClicker-Pro-MSI-x64
+          path: rust/target/release/AutoClickerPro-*-x64.msi
+          if-no-files-found: error
