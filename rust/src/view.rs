@@ -421,8 +421,10 @@ impl App {
         let bmp = CreateCompatibleBitmap(target, W, H);
         let old = SelectObject(mem, bmp);
         if print.is_null() {
-            let region=CreateRectRgn(0,0,0,0);
-            if GetClipRgn(target,region)==1 {SelectClipRgn(mem,region);}
+            let region = CreateRectRgn(0, 0, 0, 0);
+            if GetClipRgn(target, region) == 1 {
+                SelectClipRgn(mem, region);
+            }
             DeleteObject(region);
         }
         let d = Canvas(mem);
@@ -546,14 +548,26 @@ impl App {
         if status.starts_with("T −") {
             d.label(&status, 42, 543, 337, 29, self.mono, p.text, DT_LEFT);
         } else {
-            let total = self.total + if self.worker.is_some() && !self.dry {
-                self.progress.count.load(Relaxed)
-            } else { 0 };
+            let total = self.total
+                + if self.worker.is_some() && !self.dry {
+                    self.progress.count.load(Relaxed)
+                } else {
+                    0
+                };
             let clicks = format!("{} {}", total, t("کلیک", "clicks"));
             let late = format!("{} µs", self.progress.late.load(Relaxed));
             d.label(&status, 42, 543, 90, 29, self.strong, p.text, DT_LEFT);
             d.label(&clicks, 134, 543, 110, 29, self.font, p.text, DT_CENTER);
-            d.label(t("تأخیر", "Late"), 250, 543, 44, 29, self.font, p.soft, DT_LEFT);
+            d.label(
+                t("تأخیر", "Late"),
+                250,
+                543,
+                44,
+                29,
+                self.font,
+                p.soft,
+                DT_LEFT,
+            );
             d.label(&late, 296, 543, 88, 29, self.font, p.text, DT_LEFT);
         }
         let msg = get(w, 13);
