@@ -33,10 +33,12 @@ jobs:
       - name: Inspect the app window
         run: |
           Add-Type -AssemblyName System.Drawing
-          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ScreenTest { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint flags); }'
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ScreenTest { [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, int msg, int wp, int lp); [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint flags); }'
           $app = Start-Process -FilePath .\target\release\AutoClickerPro.exe -PassThru
           Start-Sleep -Seconds 2
           $app.Refresh()
+          foreach ($mode in "VIEW","LIGHT") {
+          if ($mode -eq "LIGHT") { foreach ($id in 40,41,60,46) { [ScreenTest]::SendMessage($app.MainWindowHandle,273,$id,0) }; Start-Sleep -Milliseconds 300 }
           $img = [Drawing.Bitmap]::new(792,626)
           $g = [Drawing.Graphics]::FromImage($img)
           $dc = $g.GetHdc()
@@ -46,7 +48,8 @@ jobs:
           $stream = [IO.MemoryStream]::new()
           $img.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
           $data = [Convert]::ToBase64String($stream.ToArray())
-          for ($i=0;$i -lt $data.Length;$i+=3000) { Write-Output ("VIEW:" + $data.Substring($i,[Math]::Min(3000,$data.Length-$i))) }
+          for ($i=0;$i -lt $data.Length;$i+=3000) { Write-Output ($mode + ":" + $data.Substring($i,[Math]::Min(3000,$data.Length-$i))) }
+          }
           $app.Kill()
           $app.WaitForExit()
       - name: Build MSI and test install, shortcuts and uninstall

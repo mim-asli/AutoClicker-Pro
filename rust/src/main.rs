@@ -91,7 +91,9 @@ struct App {
     tray: bool,
     dry: bool,
     bg: isize,
-    strong:isize, small:isize,mono:isize,
+    strong: isize,
+    small: isize,
+    mono: isize,
     font: isize,
     heading: isize,
     worker: Option<Worker>,
@@ -105,7 +107,9 @@ thread_local! { static APP:RefCell<App> = RefCell::new(App::default()); }
 
 unsafe fn set(w: HWND, id: i32, s: &str) {
     SetWindowTextW(GetDlgItem(w, id), wide(s).as_ptr());
-    if id==13 {InvalidateRect(w,null(),0);}
+    if id == 13 {
+        InvalidateRect(w, null(), 0);
+    }
 }
 unsafe fn get(w: HWND, id: i32) -> String {
     let h = GetDlgItem(w, id);
@@ -132,7 +136,7 @@ unsafe fn control(
                 | ES_WANTRETURN as u32
         }
         "EDIT" => WS_TABSTOP | ES_AUTOHSCROLL as u32 | ES_CENTER as u32,
-        "BUTTON" => WS_TABSTOP|BS_OWNERDRAW as u32,
+        "BUTTON" => WS_TABSTOP | BS_OWNERDRAW as u32,
         _ => 0,
     };
     let h = CreateWindowExW(
@@ -306,9 +310,28 @@ impl App {
         self.labels(w);
     }
     unsafe fn tick(&mut self, w: HWND) {
-        if !self.tray && IsIconic(w)==0 {
-            for r in [RECT{left:276,top:18,right:524,bottom:57},RECT{left:40,top:230,right:365,bottom:259},RECT{left:22,top:542,right:380,bottom:616}] {
-                InvalidateRect(w,&r,0);
+        if !self.tray && IsIconic(w) == 0 {
+            for r in [
+                RECT {
+                    left: 276,
+                    top: 18,
+                    right: 524,
+                    bottom: 57,
+                },
+                RECT {
+                    left: 40,
+                    top: 230,
+                    right: 365,
+                    bottom: 259,
+                },
+                RECT {
+                    left: 22,
+                    top: 542,
+                    right: 380,
+                    bottom: 616,
+                },
+            ] {
+                InvalidateRect(w, &r, 0);
             }
         }
         if self.ntp.as_ref().is_some_and(|j| j.is_finished()) {
@@ -374,11 +397,6 @@ impl App {
             self.labels(w);
         }
         let active = self.worker.is_some();
-        let count = if active {
-            self.progress.count.load(Relaxed)
-        } else {
-            0
-        };
         let state = if !active {
             self.tr("آماده", "Ready").to_owned()
         } else if self.dry {
@@ -396,18 +414,7 @@ impl App {
                 )
             )
         };
-        set(
-            w,
-            12,
-            &format!(
-                "{}       {}  {}       {}  {} µs",
-                state,
-                self.tr("کلیک", "Clicks"),
-                self.total + if self.dry { 0 } else { count },
-                self.tr("تأخیر", "Late"),
-                self.progress.late.load(Relaxed)
-            ),
-        );
+        set(w, 12, &state);
     }
     unsafe fn command(&mut self, w: HWND, id: i32) {
         match id {
@@ -416,25 +423,36 @@ impl App {
                 self.light = !self.light;
                 self.theme(w);
             }
-            42|43|54=>{
-                let options:Vec<&str>=match id {
-                    42=>vec![self.tr("چپ","Left"),self.tr("راست","Right"),self.tr("وسط","Middle")],
-                    43=>vec![self.tr("یک بار","Single"),self.tr("دوبار","Double")],
-                    _=>KEYS.iter().map(|v|v.0).collect(),
+            42 | 43 | 54 => {
+                let options: Vec<&str> = match id {
+                    42 => vec![
+                        self.tr("چپ", "Left"),
+                        self.tr("راست", "Right"),
+                        self.tr("وسط", "Middle"),
+                    ],
+                    43 => vec![self.tr("یک بار", "Single"), self.tr("دوبار", "Double")],
+                    _ => KEYS.iter().map(|v| v.0).collect(),
                 };
-                let mut rc=zeroed();
-                GetWindowRect(GetDlgItem(w,id),&mut rc);
-                let menu=CreatePopupMenu();
-                for (i,s) in options.iter().enumerate(){ AppendMenuW(menu,MF_STRING,i+1,wide(s).as_ptr()); }
-                let choice=TrackPopupMenu(menu,TPM_RETURNCMD,rc.left,rc.bottom,0,w,null());
+                let mut rc = zeroed();
+                GetWindowRect(GetDlgItem(w, id), &mut rc);
+                let menu = CreatePopupMenu();
+                for (i, s) in options.iter().enumerate() {
+                    AppendMenuW(menu, MF_STRING, i + 1, wide(s).as_ptr());
+                }
+                let choice = TrackPopupMenu(menu, TPM_RETURNCMD, rc.left, rc.bottom, 0, w, null());
                 DestroyMenu(menu);
-                if choice>0 {match id {
-                    42=>self.button=choice as usize-1,
-                    43=>self.double=choice==2,
-                    _=>{self.key=choice as usize-1;self.register(w);}
-                }}
+                if choice > 0 {
+                    match id {
+                        42 => self.button = choice as usize - 1,
+                        43 => self.double = choice == 2,
+                        _ => {
+                            self.key = choice as usize - 1;
+                            self.register(w);
+                        }
+                    }
+                }
             }
-            60..=62=>self.mode=(62-id) as usize,
+            60..=62 => self.mode = (62 - id) as usize,
             45 => {
                 self.picking = !self.picking;
                 set(
@@ -502,7 +520,14 @@ impl App {
         }
         UnregisterHotKey(w, 1);
         KillTimer(w, 1);
-        for h in [self.bg,self.strong,self.small,self.mono, self.font, self.heading] {
+        for h in [
+            self.bg,
+            self.strong,
+            self.small,
+            self.mono,
+            self.font,
+            self.heading,
+        ] {
             DeleteObject(h as _);
         }
     }
@@ -527,11 +552,13 @@ unsafe extern "system" fn proc(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_COMMAND if wp >> 16 == 0 => a.command(w, (wp & 65535) as i32),
             WM_HOTKEY => a.toggle(w, false),
             WM_TIMER => a.tick(w),
-            WM_ERASEBKGND=>return Some(1),
-            WM_PAINT=>a.paint(w,null_mut()),
-            WM_PRINTCLIENT=>a.paint(w,wp as _),
-            WM_DRAWITEM if lp!=0=>a.button_paint(w,lp),
-            WM_CTLCOLORSTATIC|WM_CTLCOLOREDIT if a.bg!=0=>return Some(a.edit_color(wp as _,lp as _)),
+            WM_ERASEBKGND => return Some(1),
+            WM_PAINT => a.paint(w, null_mut()),
+            WM_PRINTCLIENT => a.paint(w, wp as _),
+            WM_DRAWITEM if lp != 0 => a.button_paint(w, lp),
+            WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT if a.bg != 0 => {
+                return Some(a.edit_color(wp as _, lp as _))
+            }
             WM_CLOSE => {
                 a.picking = false;
                 a.labels(w);
@@ -660,6 +687,12 @@ mod tests {
             assert_eq!(get(w, 20), "100");
             SendMessageW(w, WM_COMMAND, 40, 0);
             assert_eq!(get(w, 55), "Start");
+            SendMessageW(w, WM_COMMAND, 60, 0);
+            assert_eq!(get(w, 45), "Add point");
+            SendMessageW(w, WM_COMMAND, 62, 0);
+            assert_eq!(get(w, 45), "Pick point");
+            SendMessageW(w, WM_COMMAND, 41, 0);
+            assert_eq!(get(w, 41), "Dark");
             SendMessageW(w, WM_COMMAND, 49, 0);
             SendMessageW(w, WM_COMMAND, 56, 0);
             assert_eq!(get(w, 55), "Stop");
