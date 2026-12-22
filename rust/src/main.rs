@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod engine;
+mod view;
 
 use autoclicker_pro::{clock, delay, micros, parse_clock, sample, DAY};
 use engine::{Plan, Point, Progress};
@@ -41,7 +42,6 @@ const KEYS: [(&str, u32); 16] = [
     ("Home", 36),
     ("End", 35),
 ];
-const ACCENTS: [u32; 3] = [0xb3e742, 0xffb858, 0xff92ca];
 type Worker = JoinHandle<Result<String, String>>;
 
 fn wide(s: &str) -> Vec<u16> {
@@ -91,6 +91,7 @@ struct App {
     tray: bool,
     dry: bool,
     bg: isize,
+    strong:isize, small:isize,mono:isize,
     font: isize,
     heading: isize,
     worker: Option<Worker>,
@@ -104,6 +105,7 @@ thread_local! { static APP:RefCell<App> = RefCell::new(App::default()); }
 
 unsafe fn set(w: HWND, id: i32, s: &str) {
     SetWindowTextW(GetDlgItem(w, id), wide(s).as_ptr());
+    if id==13 {InvalidateRect(w,null(),0);}
 }
 unsafe fn get(w: HWND, id: i32) -> String {
     let h = GetDlgItem(w, id);
@@ -130,11 +132,11 @@ unsafe fn control(
                 | ES_WANTRETURN as u32
         }
         "EDIT" => WS_TABSTOP | ES_AUTOHSCROLL as u32 | ES_CENTER as u32,
-        "BUTTON" => WS_TABSTOP,
+        "BUTTON" => WS_TABSTOP|BS_OWNERDRAW as u32,
         _ => 0,
     };
     let h = CreateWindowExW(
-        if kind == "EDIT" { WS_EX_CLIENTEDGE } else { 0 },
+        0,
         wide(kind).as_ptr(),
         null(),
         WS_CHILD | WS_VISIBLE | style,
@@ -188,92 +190,6 @@ impl App {
             fa
         }
     }
-    unsafe fn init(&mut self, w: HWND) {
-        self.sound = true;
-        self.font = font(16, 400);
-        self.heading = font(22, 650);
-        self.theme(w);
-        for (id, x, y, b, h) in [
-            (1, 22, 16, 270, 34),
-            (2, 302, 19, 193, 29),
-            (3, 22, 70, 310, 25),
-            (4, 364, 70, 310, 25),
-            (5, 22, 158, 165, 24),
-            (6, 194, 158, 146, 24),
-            (7, 364, 158, 190, 24),
-            (8, 22, 238, 198, 24),
-            (9, 231, 238, 115, 24),
-            (10, 364, 302, 308, 24),
-            (11, 22, 355, 320, 27),
-            (12, 22, 453, 650, 25),
-            (13, 22, 489, 650, 26),
-            (14, 22, 569, 650, 24),
-        ] {
-            control(
-                w,
-                id,
-                "STATIC",
-                x,
-                y,
-                b,
-                h,
-                if id == 1 || id == 2 {
-                    self.heading
-                } else {
-                    self.font
-                },
-            );
-        }
-        for (id, x, y, b, h) in [
-            (20, 22, 184, 155, 31),
-            (21, 194, 184, 142, 31),
-            (22, 22, 264, 198, 32),
-            (23, 231, 264, 105, 32),
-            (30, 364, 184, 308, 112),
-        ] {
-            control(w, id, "EDIT", x, y, b, h, self.font);
-        }
-        for (id, x, y, b) in [
-            (40, 498, 14, 82),
-            (41, 586, 14, 86),
-            (42, 22, 99, 152),
-            (43, 181, 99, 155),
-            (44, 364, 99, 194),
-            (45, 564, 99, 108),
-            (46, 22, 309, 154),
-            (47, 182, 309, 154),
-            (48, 564, 145, 108),
-            (49, 364, 347, 148),
-            (50, 520, 347, 152),
-            (51, 22, 397, 152),
-            (52, 181, 397, 155),
-            (53, 364, 397, 148),
-            (54, 520, 397, 152),
-            (55, 22, 522, 314),
-            (56, 364, 522, 148),
-            (57, 520, 522, 152),
-        ] {
-            control(w, id, "BUTTON", x, y, b, 36, self.font);
-        }
-        set(w, 1, "AutoClicker Pro    /    2.0");
-        set(w, 20, "100");
-        set(w, 21, "0");
-        set(w, 22, &clock(local_us() + 60_000_000));
-        set(w, 23, "0");
-        set(w, 11, "ntp.time.ir    —");
-        self.key = 5;
-        self.register(w);
-        self.labels(w);
-        SetTimer(w, 1, 50, None);
-    }
-
-    unsafe fn theme(&mut self, w: HWND) {
-        if self.bg != 0 {
-            DeleteObject(self.bg as _);
-        }
-        self.bg = CreateSolidBrush(if self.light { 0xf8f6f2 } else { 0x251b13 }) as isize;
-        InvalidateRect(w, null(), 1);
-    }
     unsafe fn register(&mut self, w: HWND) {
         if self.registered {
             UnregisterHotKey(w, 1);
@@ -288,127 +204,6 @@ impl App {
                 self.tr("میانبر در دسترس نیست", "Shortcut unavailable")
             },
         );
-    }
-    unsafe fn labels(&self, w: HWND) {
-        let t = |a, b| self.tr(a, b);
-        let on = |v| if v { "  ✓" } else { "" };
-        set(w, 3, t("تنظیمات کلیک", "Click settings"));
-        set(w, 4, t("موقعیت و ترتیب", "Position and sequence"));
-        set(w, 5, t("فاصله (ms)", "Interval (ms)"));
-        set(w, 6, t("مدت (ثانیه)", "Duration (s)"));
-        set(w, 7, t("مختصات", "Coordinates"));
-        set(w, 8, t("زمان محلی", "Local start time"));
-        set(w, 9, t("آفست (ms)", "Offset (ms)"));
-        set(
-            w,
-            10,
-            t("هر خط یک نقطه   X, Y", "One point per line     X, Y"),
-        );
-        set(w, 40, t("English", "فارسی"));
-        set(
-            w,
-            41,
-            if self.light {
-                t("تاریک", "Dark")
-            } else {
-                t("روشن", "Light")
-            },
-        );
-        set(
-            w,
-            42,
-            [t("چپ", "Left"), t("راست", "Right"), t("وسط", "Middle")][self.button],
-        );
-        set(
-            w,
-            43,
-            if self.double {
-                t("دوبار", "Double")
-            } else {
-                t("یک بار", "Single")
-            },
-        );
-        set(
-            w,
-            44,
-            [
-                t("مکان فعلی", "Follow cursor"),
-                t("نقطه ثابت", "Fixed point"),
-                t("توالی نقاط", "Sequence"),
-            ][self.mode],
-        );
-        set(w, 45, t("انتخاب", "Pick"));
-        set(
-            w,
-            46,
-            if self.scheduled {
-                t("زمان‌بندی", "Scheduled")
-            } else {
-                t("فوری", "Immediate")
-            },
-        );
-        set(
-            w,
-            47,
-            &format!("{}{}", t("تصادفی", "Jitter"), on(self.jitter)),
-        );
-        set(w, 48, t("پاک کردن", "Clear"));
-        set(w, 49, &format!("{}{}", t("صدا", "Sound"), on(self.sound)));
-        set(w, 50, &format!("CSV{}", on(self.log)));
-        set(w, 51, t("بررسی زمان", "Check NTP"));
-        set(w, 52, t("حذف تصحیح", "Reset NTP"));
-        set(
-            w,
-            53,
-            &format!("{}{}", t("روی پنجره‌ها", "On top"), on(self.top)),
-        );
-        set(
-            w,
-            54,
-            &format!(
-                "{}  {} {}",
-                t("میانبر", "Hotkey"),
-                KEYS[self.key].0,
-                if self.registered { "" } else { "!" }
-            ),
-        );
-        set(
-            w,
-            55,
-            if self.worker.is_some() {
-                t("توقف", "Stop")
-            } else {
-                t("شروع", "Start")
-            },
-        );
-        set(w, 56, t("تست بدون کلیک", "Timing test"));
-        set(
-            w,
-            57,
-            [t("سبز", "Green"), t("آبی", "Blue"), t("بنفش", "Purple")][self.accent],
-        );
-        set(
-            w,
-            14,
-            t(
-                "مدت صفر یعنی نامحدود • برای خروج راست‌کلیک روی آیکون کنار ساعت",
-                "0 s = unlimited    •    Close to tray    •    Right-click tray icon to exit",
-            ),
-        );
-        EnableWindow(
-            GetDlgItem(w, 55),
-            (!self.picking && self.ntp.is_none()) as i32,
-        );
-        for id in [
-            20, 21, 22, 23, 30, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52, 54, 56,
-        ] {
-            EnableWindow(
-                GetDlgItem(w, id),
-                (self.worker.is_none()
-                    && !(self.ntp.is_some() && (id == 51 || id == 52 || id == 56)))
-                    as i32,
-            );
-        }
     }
     unsafe fn plan(&self, w: HWND, dry: bool) -> Result<Plan, &'static str> {
         let interval = number(&get(w, 20), 0.1, 3_600_000.).ok_or("Interval: 0.1 – 3600000 ms")?;
@@ -511,7 +306,11 @@ impl App {
         self.labels(w);
     }
     unsafe fn tick(&mut self, w: HWND) {
-        set(w, 2, &clock(local_us() + self.correction));
+        if !self.tray && IsIconic(w)==0 {
+            for r in [RECT{left:276,top:18,right:524,bottom:57},RECT{left:40,top:230,right:365,bottom:259},RECT{left:22,top:542,right:380,bottom:616}] {
+                InvalidateRect(w,&r,0);
+            }
+        }
         if self.ntp.as_ref().is_some_and(|j| j.is_finished()) {
             if let Some((delta, rtt)) = self.ntp.take().unwrap().join().ok().flatten() {
                 self.correction = delta;
@@ -617,9 +416,25 @@ impl App {
                 self.light = !self.light;
                 self.theme(w);
             }
-            42 => self.button = (self.button + 1) % 3,
-            43 => self.double = !self.double,
-            44 => self.mode = (self.mode + 1) % 3,
+            42|43|54=>{
+                let options:Vec<&str>=match id {
+                    42=>vec![self.tr("چپ","Left"),self.tr("راست","Right"),self.tr("وسط","Middle")],
+                    43=>vec![self.tr("یک بار","Single"),self.tr("دوبار","Double")],
+                    _=>KEYS.iter().map(|v|v.0).collect(),
+                };
+                let mut rc=zeroed();
+                GetWindowRect(GetDlgItem(w,id),&mut rc);
+                let menu=CreatePopupMenu();
+                for (i,s) in options.iter().enumerate(){ AppendMenuW(menu,MF_STRING,i+1,wide(s).as_ptr()); }
+                let choice=TrackPopupMenu(menu,TPM_RETURNCMD,rc.left,rc.bottom,0,w,null());
+                DestroyMenu(menu);
+                if choice>0 {match id {
+                    42=>self.button=choice as usize-1,
+                    43=>self.double=choice==2,
+                    _=>{self.key=choice as usize-1;self.register(w);}
+                }}
+            }
+            60..=62=>self.mode=(62-id) as usize,
             45 => {
                 self.picking = !self.picking;
                 set(
@@ -647,7 +462,7 @@ impl App {
             }
             52 => {
                 self.correction = 0;
-                set(w, 11, "ntp.time.ir    —");
+                set(w, 11, "ntp.time.ir");
             }
             53 => {
                 self.top = !self.top;
@@ -664,10 +479,6 @@ impl App {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE,
                 );
-            }
-            54 => {
-                self.key = (self.key + 1) % KEYS.len();
-                self.register(w);
             }
             55 | 56 => {
                 self.toggle(w, id == 56);
@@ -691,7 +502,7 @@ impl App {
         }
         UnregisterHotKey(w, 1);
         KillTimer(w, 1);
-        for h in [self.bg, self.font, self.heading] {
+        for h in [self.bg,self.strong,self.small,self.mono, self.font, self.heading] {
             DeleteObject(h as _);
         }
     }
@@ -716,25 +527,11 @@ unsafe extern "system" fn proc(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_COMMAND if wp >> 16 == 0 => a.command(w, (wp & 65535) as i32),
             WM_HOTKEY => a.toggle(w, false),
             WM_TIMER => a.tick(w),
-            WM_ERASEBKGND if a.bg != 0 => {
-                let mut rect = zeroed();
-                GetClientRect(w, &mut rect);
-                FillRect(wp as _, &rect, a.bg as _);
-                return Some(1);
-            }
-            WM_CTLCOLORSTATIC if a.bg != 0 => {
-                let id = GetDlgCtrlID(lp as HWND);
-                let color = if a.light {
-                    0x372519
-                } else if matches!(id, 1 | 2 | 12) {
-                    ACCENTS[a.accent]
-                } else {
-                    0xf4eae1
-                };
-                SetTextColor(wp as _, color);
-                SetBkMode(wp as _, TRANSPARENT as i32);
-                return Some(a.bg);
-            }
+            WM_ERASEBKGND=>return Some(1),
+            WM_PAINT=>a.paint(w,null_mut()),
+            WM_PRINTCLIENT=>a.paint(w,wp as _),
+            WM_DRAWITEM if lp!=0=>a.button_paint(w,lp),
+            WM_CTLCOLORSTATIC|WM_CTLCOLOREDIT if a.bg!=0=>return Some(a.edit_color(wp as _,lp as _)),
             WM_CLOSE => {
                 a.picking = false;
                 a.labels(w);
@@ -806,14 +603,14 @@ unsafe fn create() -> HWND {
     let mut rect = RECT {
         left: 0,
         top: 0,
-        right: 694,
-        bottom: 606,
+        right: 792,
+        bottom: 626,
     };
     AdjustWindowRect(&mut rect, style, 0);
     CreateWindowExW(
         0,
         class.as_ptr(),
-        wide("AutoClicker Pro 2.0").as_ptr(),
+        wide("AutoClicker Pro 2.0.1").as_ptr(),
         style,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
