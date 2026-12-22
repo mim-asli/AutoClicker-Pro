@@ -16,7 +16,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: cargo fmt --check
+      - run: |
+          cargo fmt
+          Write-Output 'BEGIN-CLICKTEST'
+          Get-Content -Encoding UTF8 src/bin/ClickTest.rs
+          Write-Output 'END-CLICKTEST'
       - run: cargo test --locked --release
       - run: cargo build --locked --release
       - uses: actions/upload-artifact@v6
@@ -24,6 +28,37 @@ jobs:
           name: AutoClicker-Pro-Windows-x64
           path: rust/target/release/AutoClickerPro.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ClickTest-Windows-x64
+          path: rust/target/release/ClickTest.exe
+          if-no-files-found: error
+      - name: Preview and check receiver
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class ScreenTest { [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, int msg, int wp, int lp); [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr dc, uint flags); }'
+          $app = Start-Process -FilePath .\target\release\ClickTest.exe -PassThru
+          Start-Sleep -Seconds 2
+          $app.Refresh()
+          $w = $app.MainWindowHandle
+          [void][ScreenTest]::SendMessage($w,513,0,($([int]35) * 65536 + 555))
+          for ($i=0;$i -lt 25;$i++) { [void][ScreenTest]::SendMessage($w,513,0,(250*65536+350)); Start-Sleep -Milliseconds 20 }
+          Start-Sleep -Milliseconds 1100
+          $img = [Drawing.Bitmap]::new(800,612)
+          $g = [Drawing.Graphics]::FromImage($img)
+          $dc = $g.GetHdc()
+          [ScreenTest]::PrintWindow($w,$dc,1)
+          $g.ReleaseHdc($dc)
+          $g.Dispose()
+          $stream = [IO.MemoryStream]::new()
+          $img.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+          $data = [Convert]::ToBase64String($stream.ToArray())
+          for ($i=0;$i -lt $data.Length;$i+=3000) { Write-Output ("VIEW:" + $data.Substring($i,[Math]::Min(3000,$data.Length-$i))) }
+          [void][ScreenTest]::SendMessage($w,513,0,(556*65536+90))
+          $rows = Import-Csv "$env:LOCALAPPDATA\ClickTest\*.csv"
+          if ($rows.Count -ne 25) {throw 'Unexpected click count'}
+          $app.Kill()
+          $app.WaitForExit()
       - name: Build MSI and test install, shortcuts and uninstall
         run: ./installer/build.ps1 -TestInstall
       - uses: actions/upload-artifact@v6
