@@ -5,6 +5,7 @@ import sys
 import time
 import ctypes
 import random
+import queue
 import datetime
 import threading
 from PIL import Image, ImageTk
@@ -25,7 +26,7 @@ if sys.platform == "win32":
 
 from utils.font_loader import register_vazirmatn_font
 from utils.translations import TRANSLATIONS, THEME_ACCENTS_FA, THEME_ACCENTS_EN
-from core.click_engine import win32_fast_click, high_precision_sleep
+from core.click_engine import win32_fast_click, high_precision_sleep, wait_until
 from core.hotkey_manager import EventHotkeyManager
 from core.sound_manager import play_sound_feedback
 from core.validator import validate_interval, validate_duration, validate_coordinate
@@ -81,11 +82,10 @@ class AutoClickerProApp:
         for _ in range(8):
             self.add_point_row()
 
-        # اجرای کالبک Hotkey در ترد اصلی Tkinter برای Thread-Safety کامل
-        self.hotkey_mgr = EventHotkeyManager(
-            callback=lambda: self.root.after(0, self.toggle_auto_clicker)
-        )
-        self.hotkey_mgr.start("F6")
+        self._hotkeys = queue.SimpleQueue()
+        self.hotkey_mgr = EventHotkeyManager(lambda: self._hotkeys.put(True))
+        self._on_hotkey_changed()
+        self._poll_hotkeys()
 
         self.update_status_bar_loop()
 
@@ -142,7 +142,7 @@ class AutoClickerProApp:
             if self.icon_image_obj
             else Image.new("RGB", (64, 64), color=(0, 255, 178))
         )
-        hk_str = self.auto_hotkey_var.get()
+        hk_str = self.auto_hotkey_var.get() if self.hotkey_mgr.running else "—"
 
         menu = pystray.Menu(
             pystray.MenuItem("Show Auto Clicker Pro", self.restore_from_tray, default=True),
@@ -369,12 +369,26 @@ class AutoClickerProApp:
 
     def _on_hotkey_changed(self, event=None):
         key = self.auto_hotkey_var.get()
-        self.hotkey_mgr.update_key(key)
+        if not self.hotkey_mgr.update_key(key):
+            key = "—"
+            messagebox.showwarning(
+                "Hotkey",
+                "Shortcut unavailable. Select another key." if self.current_lang == "EN"
+                else "کلید میانبر فعال نشد. کلید دیگری انتخاب کنید."
+            )
         if self.auto_running:
             self.btn_auto_toggle.config(text=self.t("btn_stop").format(key=key))
         else:
             self.btn_auto_toggle.config(text=self.t("btn_start").format(key=key))
         self.lbl_hotkey_tip.config(text=self.t("hotkey_tip").format(key=key))
+
+    def _poll_hotkeys(self):
+        self.root.after(25, self._poll_hotkeys)
+        try:
+            self._hotkeys.get_nowait()
+        except queue.Empty:
+            return
+        self.toggle_auto_clicker()
 
     def toggle_auto_clicker(self):
         if self.auto_running:
@@ -416,98 +430,98 @@ class AutoClickerProApp:
                 messagebox.showwarning("Warning", msg)
                 return
 
-        self.auto_interval_sec = validate_interval(self.auto_interval_var.get()) / 1000.0
-        self.validated_x = validate_coordinate(self.auto_x_var.get())
-        self.validated_y = validate_coordinate(self.auto_y_var.get())
-        self.validated_duration = validate_duration(self.auto_duration_val.get())
-
-        key = self.auto_hotkey_var.get()
+        position = (None, None)
+        if self.auto_pos_mode.get() == "custom":
+            position = (validate_coordinate(self.auto_x_var.get()),
+                        validate_coordinate(self.auto_y_var.get()))
+        duration = None
+        if self.auto_duration_mode.get() == "limited":
+            duration = validate_duration(self.auto_duration_val.get())
+        args = (self.auto_btn_var.get(), self.auto_type_var.get(), position,
+                validate_interval(self.auto_interval_var.get()) / 1000.0,
+                self.auto_jitter_var.get(), duration)
         self.auto_running = True
-        self.auto_stop_event.clear()
+        self.auto_stop_event = threading.Event()
         self.state_mgr.set_state(AppState.AUTO_CLICKING)
-
+        key = self.auto_hotkey_var.get() if self.hotkey_mgr.running else "—"
         self.btn_auto_toggle.config(text=self.t("btn_stop").format(key=key), bootstyle="danger")
-        self.lbl_auto_status.config(text=self.t("status_running"), foreground=self.current_accent)
-
-        play_sound_feedback(True, enabled=self.auto_sound_var.get())
-        threading.Thread(
-            target=self._auto_click_loop,
-            args=(target_time,),
-            daemon=True,
-        ).start()
+        self._start_worker(target_time, self.auto_stop_event, self._auto_click_loop, args)
 
     def stop_auto_clicker(self):
-        if not self.auto_running and self.state_mgr.get_state() != AppState.AUTO_CLICKING:
-            return
-        key = self.auto_hotkey_var.get()
-        self.auto_running = False
-        self.auto_stop_event.set()
-        self.state_mgr.set_state(AppState.IDLE)
+        if self.auto_running:
+            self.auto_stop_event.set()
 
-        self.btn_auto_toggle.config(text=self.t("btn_start").format(key=key), bootstyle="success")
-        self.lbl_auto_status.config(text=self.t("status_stopped"), foreground="#FF5555")
+    def _start_worker(self, target, stop, action, args):
+        # Only the Tk thread updates widgets and releases the active run.
+        started = threading.Event()
+        errors = []
+        scheduled = self.sched_running
+        label = self.sched_status_label if scheduled else self.lbl_auto_status
 
-        play_sound_feedback(False, enabled=self.auto_sound_var.get())
+        def run():
+            try:
+                if target is not None and not wait_until(target, stop):
+                    return
+                started.set()
+                action(stop, *args)
+            except Exception as exc:
+                errors.append(str(exc))
 
-    def _auto_click_loop(self, target_time=None):
-        if target_time is not None:
-            while self.auto_running and not self.auto_stop_event.is_set():
-                now = datetime.datetime.now()
-                if now >= target_time:
-                    break
-                time_left = str(target_time - now).split(".")[0]
-                self.root.after(
-                    0,
-                    lambda t=time_left: self.lbl_auto_status.config(
-                        text=self.t("status_waiting") + f" ({t})", foreground="#FFB86C"
-                    ),
-                )
-                if self.auto_stop_event.wait(0.2):
-                    break
+        worker = threading.Thread(target=run, daemon=True)
 
-        if not self.auto_running or self.auto_stop_event.is_set():
-            return
+        def poll():
+            self._update_click_ui()
+            if worker.is_alive():
+                if started.is_set() or target is None:
+                    if scheduled:
+                        self.state_mgr.set_state(AppState.SCHEDULER_CLICKING)
+                    label.config(text=self.t("status_running"), foreground=self.current_accent)
+                else:
+                    left = max(datetime.timedelta(), target - datetime.datetime.now())
+                    label.config(text=self.t("status_waiting") + f" ({str(left).split('.')[0]})",
+                                 foreground="#FFB86C")
+                self.root.after(50, poll)
+                return
 
-        self.root.after(
-            0,
-            lambda: self.lbl_auto_status.config(
-                text=self.t("status_running"), foreground=self.current_accent
-            ),
-        )
+            self.state_mgr.set_state(AppState.IDLE)
+            self._update_click_ui()
+            if scheduled:
+                self.sched_running = False
+                self.sched_start_btn.config(state=NORMAL)
+                self.sched_stop_btn.config(state=DISABLED)
+            else:
+                self.auto_running = False
+                key = self.auto_hotkey_var.get() if self.hotkey_mgr.running else "—"
+                self.btn_auto_toggle.config(text=self.t("btn_start").format(key=key),
+                                            bootstyle="success")
+            if scheduled and not stop.is_set() and not errors:
+                label.config(text=self.t("sched_status_ready"), foreground=self.current_accent)
+            else:
+                label.config(text=self.t("status_stopped"), foreground="#FF5555")
+            play_sound_feedback(False, enabled=self.auto_sound_var.get())
+            if errors:
+                title = "Click failed" if self.current_lang == "EN" else "خطا در اجرای کلیک"
+                messagebox.showerror(title, errors[0])
 
-        btn = self.auto_btn_var.get()
-        click_type = self.auto_type_var.get()
-        limited_duration = self.auto_duration_mode.get() == "limited"
-        max_duration = self.validated_duration
-        use_custom_pos = self.auto_pos_mode.get() == "custom"
-        pos_x, pos_y = (self.validated_x, self.validated_y) if use_custom_pos else (None, None)
-        use_jitter = self.auto_jitter_var.get()
-        base_delay = self.auto_interval_sec
+        play_sound_feedback(True, enabled=self.auto_sound_var.get())
+        try:
+            worker.start()
+        except RuntimeError as exc:
+            errors.append(str(exc))
+        poll()
 
-        click_start_time = time.time()
-        last_ui_update = time.perf_counter()
-
-        while self.auto_running and not self.auto_stop_event.is_set():
-            if limited_duration and max_duration > 0:
-                if (time.time() - click_start_time) >= max_duration:
-                    self.root.after(0, self.stop_auto_clicker)
-                    break
-
-            win32_fast_click(button=btn, click_type=click_type, x=pos_x, y=pos_y)
-            self.auto_click_count += 1
-
-            now_perf = time.perf_counter()
-            if (now_perf - last_ui_update) >= 0.05:
-                last_ui_update = now_perf
-                self.root.after(0, self._update_click_ui)
-
-            delay = base_delay
-            if use_jitter:
+    def _auto_click_loop(self, stop, button, click_type, position, interval, jitter, duration):
+        end = time.perf_counter() + duration if duration is not None else None
+        while not stop.is_set():
+            if end is not None and time.perf_counter() >= end:
+                return
+            self.auto_click_count += win32_fast_click(button, click_type, *position)
+            delay = interval
+            if jitter:
                 delay = max(0.001, delay + random.uniform(-0.010, 0.010))
-
-            high_precision_sleep(delay, stop_event=self.auto_stop_event)
-
-        self.root.after(0, self._update_click_ui)
+            if end is not None:
+                delay = min(delay, end - time.perf_counter())
+            high_precision_sleep(delay, stop)
 
     def _update_click_ui(self):
         self.lbl_auto_count.config(text=self.t("click_count") + str(self.auto_click_count))
@@ -681,92 +695,24 @@ class AutoClickerProApp:
         delay_sec = validate_interval(self.delay_var.get()) / 1000.0
 
         self.sched_running = True
-        self.sched_stop_event.clear()
+        self.sched_stop_event = threading.Event()
         self.state_mgr.set_state(AppState.SCHEDULER_WAITING)
-
         self.sched_start_btn.config(state=DISABLED)
         self.sched_stop_btn.config(state=NORMAL)
-        play_sound_feedback(True, enabled=self.auto_sound_var.get())
-
-        threading.Thread(
-            target=self._sched_wait_and_click,
-            args=(target, points_snapshot, delay_sec),
-            daemon=True,
-        ).start()
+        self._start_worker(target, self.sched_stop_event, self._click_points,
+                           (points_snapshot, delay_sec))
 
     def stop_sched_timer(self):
-        if not self.sched_running:
-            return
-        self.sched_running = False
-        self.sched_stop_event.set()
-        self.state_mgr.set_state(AppState.IDLE)
+        if self.sched_running:
+            self.sched_stop_event.set()
 
-        self.sched_start_btn.config(state=NORMAL)
-        self.sched_stop_btn.config(state=DISABLED)
-        self.sched_status_label.config(text=self.t("status_stopped"), foreground="#FF5555")
-        play_sound_feedback(False, enabled=self.auto_sound_var.get())
-
-    def _sched_wait_and_click(self, target, points_snapshot, delay_sec):
-        while self.sched_running and not self.sched_stop_event.is_set():
-            now = datetime.datetime.now()
-            remaining = (target - now).total_seconds()
-            if remaining <= 0:
-                break
-
-            if remaining <= 0.25:
-                if remaining > 0.025:
-                    if self.sched_stop_event.wait(remaining - 0.020):
-                        break
-                while self.sched_running and not self.sched_stop_event.is_set():
-                    if datetime.datetime.now() >= target:
-                        break
-                break
-
-            time_left = str(target - now).split(".")[0]
-            self.root.after(
-                0,
-                lambda t=time_left: self.sched_status_label.config(
-                    text=self.t("status_waiting") + f" ({t})", foreground="#FFB86C"
-                ),
-            )
-            wait_step = min(0.2, remaining - 0.15)
-            if wait_step > 0 and self.sched_stop_event.wait(wait_step):
-                break
-
-        if self.sched_running and not self.sched_stop_event.is_set():
-            self.state_mgr.set_state(AppState.SCHEDULER_CLICKING)
-            if delay_sec >= 0.05:
-                self.root.after(
-                    0,
-                    lambda: self.sched_status_label.config(
-                        text=self.t("status_running"), foreground=self.current_accent
-                    ),
-                )
-            for idx, (x_val, y_val) in enumerate(points_snapshot):
-                if not self.sched_running or self.sched_stop_event.is_set():
-                    break
-                win32_fast_click(x=x_val, y=y_val)
-                self.auto_click_count += 1
-                if delay_sec >= 0.05:
-                    self.root.after(0, self._update_click_ui)
-                if idx < len(points_snapshot) - 1:
-                    high_precision_sleep(delay_sec, stop_event=self.sched_stop_event)
-
-            self.root.after(0, self._update_click_ui)
-
-        was_cancelled = self.sched_stop_event.is_set()
-        self.sched_running = False
-        self.state_mgr.set_state(AppState.IDLE)
-        self.root.after(0, lambda: self._finish_sched_ui(was_cancelled))
-
-    def _finish_sched_ui(self, was_cancelled):
-        self.sched_start_btn.config(state=NORMAL)
-        self.sched_stop_btn.config(state=DISABLED)
-        if not was_cancelled:
-            self.sched_status_label.config(
-                text=self.t("sched_status_ready"), foreground=self.current_accent
-            )
-            play_sound_feedback(False, enabled=self.auto_sound_var.get())
+    def _click_points(self, stop, points, delay):
+        for index, (x, y) in enumerate(points):
+            if stop.is_set():
+                return
+            self.auto_click_count += win32_fast_click(x=x, y=y)
+            if index + 1 < len(points):
+                high_precision_sleep(delay, stop)
 
 
 if __name__ == "__main__":

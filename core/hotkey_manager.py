@@ -33,24 +33,31 @@ class EventHotkeyManager:
 
     def start(self, key_str="F6"):
         self.stop()
+        if self.thread and self.thread.is_alive():
+            return False
         self.current_vk = HOTKEY_MAP.get(key_str, 0x75)
         self.running = True
         self._ready_event.clear()
         self.thread = threading.Thread(target=self._msg_loop, daemon=True)
         self.thread.start()
-        self._ready_event.wait(timeout=1.0)
+        if not self._ready_event.wait(timeout=1.0):
+            self.stop()
+            return False
+        return self.running
 
     def update_key(self, key_str):
-        self.start(key_str)
+        return self.start(key_str)
 
     def _msg_loop(self):
         self.thread_id = kernel32.GetCurrentThreadId()
         registered = bool(
             user32.RegisterHotKey(None, self.hotkey_id, MOD_NOREPEAT, self.current_vk)
         )
-        self._ready_event.set()
         if not registered:
             self.running = False
+            self.thread_id = None
+        self._ready_event.set()
+        if not registered:
             return
 
         msg = wintypes.MSG()
@@ -67,6 +74,7 @@ class EventHotkeyManager:
                 user32.TranslateMessage(ctypes.byref(msg))
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
+            self.running = False
             user32.UnregisterHotKey(None, self.hotkey_id)
             self.thread_id = None
 
@@ -77,4 +85,6 @@ class EventHotkeyManager:
                 user32.PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0)
             if self.thread and self.thread.is_alive():
                 self.thread.join(timeout=1.0)
+                if self.thread.is_alive():
+                    return
         self.thread = None
