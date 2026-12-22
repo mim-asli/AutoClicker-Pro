@@ -17,7 +17,26 @@ use windows_sys::Win32::{
 };
 
 pub type Point = (i32, i32);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Timing {
+    Eco,
+    #[default]
+    Balanced,
+    Ultra,
+}
+
+impl Timing {
+    fn spin_budget(self) -> Duration {
+        Duration::from_micros(match self {
+            Self::Eco => 0,
+            Self::Balanced => 500,
+            Self::Ultra => 3000,
+        })
+    }
+}
+
 pub struct Plan {
+    pub timing: Timing,
     pub points: Vec<Option<Point>>,
     pub repeat: bool,
     pub wait: Duration,
@@ -38,10 +57,10 @@ pub struct Progress {
     pub active: AtomicBool,
 }
 
-struct Timer(HANDLE);
+struct Timer(HANDLE, Duration);
 impl Timer {
-    fn new() -> Self {
-        unsafe { Self(CreateWaitableTimerExW(null(), null(), 2, TIMER_ALL_ACCESS)) }
+    fn new(mode: Timing) -> Self {
+        unsafe { Self(CreateWaitableTimerExW(null(), null(), 2, TIMER_ALL_ACCESS),mode.spin_budget()) }
     }
 
     fn until(&self, target: Instant, p: &Progress) -> bool {
@@ -50,12 +69,13 @@ impl Timer {
             if left.is_zero() {
                 return true;
             }
-            if left <= Duration::from_micros(180) {
+            if left <= self.1 {
                 std::hint::spin_loop();
                 continue;
             }
-            let part = (left - Duration::from_micros(120)).min(Duration::from_millis(15));
-            let due = -(part.as_nanos() as i64 / 100);
+            // Bound cancellation latency and leave the final interval for active waiting.
+            let part = (left - self.1).min(Duration::from_millis(15));
+            let due = -(part.as_nanos() as i64 / 100).max(1);
             unsafe {
                 if !self.0.is_null()
                     && SetWaitableTimer(self.0, &due, 0, None, null(), 0) != 0
@@ -148,7 +168,7 @@ fn logfile() -> Result<BufWriter<File>, String> {
 
 pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String, String> {
     let p = &*progress;
-    let timer = Timer::new();
+    let timer = Timer::new(plan.timing);
     let mut log = if plan.log && !plan.dry {
         Some(logfile()?)
     } else {
@@ -172,7 +192,7 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
             p.active.store(true, Relaxed);
         }
         let late = now.saturating_duration_since(deadline).as_micros() as u64;
-        let before = micros();
+        let before = if log.is_some() { micros() } else { 0 };
         let count = if plan.dry {
             1
         } else {
@@ -191,8 +211,11 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
             writeln!(file, "{before},{},{late},{count}", micros()).map_err(|e| e.to_string())?;
         }
         p.late.store(late, Relaxed);
-        worst = worst.max(late);
-        total += late as u128;
+        // Thread creation and setup precede the first tick. Only measure actual waits.
+        if plan.dry && index > 0 {
+            worst = worst.max(late);
+            total += late as u128;
+        }
         index += 1;
         if !plan.repeat && index == plan.points.len() {
             break;
@@ -213,12 +236,13 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
     if let Some(mut file) = log {
         file.flush().map_err(|e| e.to_string())?;
     }
-    if plan.dry && index > 0 {
+    if plan.dry && index==1 {return Ok("TEST  •  Interval ≥ test duration".into());}
+    if plan.dry && index > 1 {
         let elapsed = first.unwrap().elapsed().as_secs_f64();
         return Ok(format!(
             "TEST  •  {:.1} Hz    avg {} µs    max {} µs",
             index as f64 / elapsed,
-            total / index as u128,
+            total / (index - 1) as u128,
             worst
         ));
     }
@@ -230,6 +254,7 @@ mod tests {
     use super::*;
     fn demo() -> Plan {
         Plan {
+            timing:Timing::Balanced,
             points: vec![None],
             repeat: true,
             wait: Duration::ZERO,
@@ -240,6 +265,18 @@ mod tests {
             jitter: false,
             dry: true,
             log: false,
+        }
+    }
+    #[test]
+    fn all_modes_respect_deadlines_and_stop() {
+        for mode in [Timing::Eco,Timing::Balanced,Timing::Ultra] {
+            let timer=Timer::new(mode);
+            let p=Progress::default();
+            let target=Instant::now()+Duration::from_millis(5);
+            assert!(timer.until(target,&p));
+            assert!(Instant::now()>=target);
+            p.stop.store(true,Relaxed);
+            assert!(!timer.until(Instant::now()+Duration::from_secs(1),&p));
         }
     }
     #[test]

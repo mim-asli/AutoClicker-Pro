@@ -4,7 +4,7 @@ mod picker;
 mod view;
 
 use autoclicker_pro::{clock, delay, micros, parse_clock, sample, DAY};
-use engine::{Plan, Point, Progress};
+use engine::{Plan, Point, Progress, Timing};
 use std::{
     cell::RefCell,
     mem::{size_of, zeroed},
@@ -84,6 +84,7 @@ struct Profile {
 
 #[derive(Default)]
 struct App {
+    timing:Timing,
     settings: bool,
     auto_mode: usize,
     other: Profile,
@@ -228,6 +229,7 @@ impl App {
         let interval = number(&get(w, 20), 0.1, 3_600_000.).ok_or("Interval: 0.1 – 3600000 ms")?;
         if dry {
             return Ok(Plan {
+            timing:self.timing,
                 points: vec![None],
                 repeat: true,
                 wait: Duration::ZERO,
@@ -278,6 +280,7 @@ impl App {
             Duration::ZERO
         };
         Ok(Plan {
+            timing:self.timing,
             points,
             repeat: self.mode != 2,
             wait,
@@ -416,6 +419,10 @@ impl App {
             41 => {
                 self.light = !self.light;
                 self.theme(w);
+            }
+            80..=82 if self.settings && self.worker.is_none() => {
+                self.timing=match id {80=>Timing::Eco,81=>Timing::Balanced,_=>Timing::Ultra};
+                set(w,13,"");
             }
             42 | 43 | 54 => {
                 let options: Vec<&str> = match id {
@@ -646,7 +653,7 @@ unsafe fn create() -> HWND {
     CreateWindowExW(
         0,
         class.as_ptr(),
-        wide("AutoClicker Pro 2.0.3").as_ptr(),
+        wide("AutoClicker Pro 2.0.4").as_ptr(),
         style,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -730,6 +737,13 @@ mod tests {
             });
             assert_eq!(get(w, 45), "Add point");
             SendMessageW(w, WM_COMMAND, 72, 0);
+            for (id,mode) in [(82,Timing::Ultra),(80,Timing::Eco),(81,Timing::Balanced)] {
+                SendMessageW(w,WM_COMMAND,id,0);
+                APP.with(|a|{
+                    assert_eq!(a.borrow().plan(w,true).unwrap().timing,mode);
+                    assert_eq!(a.borrow().plan(w,false).unwrap().timing,mode);
+                });
+            }
             SendMessageW(w, WM_HOTKEY, 1, 0);
             APP.with(|cell| assert!(cell.borrow().worker.is_none()));
             SendMessageW(w, WM_COMMAND, 70, 0);

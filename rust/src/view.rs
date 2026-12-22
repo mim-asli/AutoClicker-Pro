@@ -21,7 +21,8 @@ const BUTTONS: &[(i32, i32, i32, i32, i32)] = &[
     (49, 432, 257, 318, 42),
     (53, 432, 320, 318, 42),
     (54, 40, 195, 325, 42),
-    (50, 40, 257, 325, 42),
+    (50, 40, 245, 325, 42),
+    (80,262,338,103,40),(81,151,338,103,40),(82,40,338,103,40),
     (51, 182, 444, 162, 42),
     (52, 40, 444, 132, 42),
     (55, 553, 550, 217, 52),
@@ -251,6 +252,7 @@ impl App {
             ),
             (56, t("تست بدون کلیک", "Timing test")),
             (57, t("رنگ اصلی", "Accent")),
+            (80,t("کم‌مصرف","Eco")),(81,t("متعادل","Balanced")),(82,t("دقت بالا","Ultra")),
             (70, t("کلیک خودکار", "Auto click")),
             (71, t("زمان‌بندی چندنقطه‌ای", "Point sequence")),
             (72, t("تنظیمات", "Settings")),
@@ -275,7 +277,7 @@ impl App {
         {
             let visible = match id {
                 40 | 70..=72 => true,
-                41 | 49..=54 | 57 => self.settings,
+                41 | 49..=54 | 57 |80..=82 => self.settings,
                 _ if self.settings => false,
                 21 | 61 | 62 => self.mode != 2,
                 22 | 23 => self.scheduled,
@@ -336,9 +338,9 @@ impl App {
         } else {
             70
         };
-        let selected = id == page || (matches!(id, 61 | 62) && id == 62 - self.mode as i32);
+        let selected = id==match self.timing {Timing::Eco=>80,Timing::Balanced=>81,Timing::Ultra=>82} || id == page || (matches!(id, 61 | 62) && id == 62 - self.mode as i32);
         let primary = id == 55;
-        let surface = if matches!(id, 41..=54 | 57 | 61 | 62) {
+        let surface = if matches!(id, 41..=54 | 57 | 61 | 62 |80..=82) {
             p.card
         } else {
             p.bg
@@ -487,7 +489,7 @@ impl App {
             DT_LEFT,
         );
         d.label(
-            "WINDOWS    /    2.0.3",
+            "WINDOWS    /    2.0.4",
             78,
             40,
             200,
@@ -516,27 +518,9 @@ impl App {
         let title = |x, b, s: &str| d.label(s, x, 148, b, 32, self.heading, p.text, align);
         let caption = |x, y, b, s: &str| d.label(s, x, y, b, 26, self.font, p.soft, align);
         if self.settings {
-            title(40, 325, t("میانبر و گزارش", "Shortcut and logs"));
+            title(40, 325, t("کنترل و زمان‌بندی", "Controls and timing"));
             title(432, 318, t("ظاهر و اعلان‌ها", "Appearance and sound"));
-            caption(
-                40,
-                318,
-                325,
-                t(
-                    "ثبت زمان کلیک‌ها در فایل CSV",
-                    "Save click timestamps to a CSV file",
-                ),
-            );
-            d.label(
-                "%LOCALAPPDATA%\\AutoClickerPro",
-                40,
-                348,
-                325,
-                26,
-                self.font,
-                p.soft,
-                DT_CENTER,
-            );
+            caption(40,299,325,t("حالت تایمر","Timer mode"));
             d.label(
                 t("هماهنگی ساعت برنامه", "App clock correction"),
                 370,
@@ -646,10 +630,11 @@ impl App {
             let msg = get(w, 13);
             d.label(
                 if msg.is_empty() {
-                    t(
-                        "تصحیح زمان فقط روی این برنامه اثر دارد",
-                        "Clock correction only affects this app",
-                    )
+                    match self.timing {
+                        Timing::Eco=>t("مصرف کمتر پردازنده، با احتمال تأخیر بیشتر","Lowest CPU use. Timing can vary more."),
+                        Timing::Balanced=>t("تعادل بین مصرف پردازنده و دقت زمان‌بندی","Balances timing precision and CPU use."),
+                        Timing::Ultra=>t("دقت بیشتر در فواصل کوتاه، با مصرف تا یک هستهٔ پردازنده","Short intervals can use a full CPU core."),
+                    }
                 } else {
                     &msg
                 },
