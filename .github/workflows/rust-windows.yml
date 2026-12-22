@@ -1,0 +1,19 @@
+name: Rust Windows
+on:
+  push:
+    branches: [rust-rewrite, main]
+    paths: ['rust/**', '.github/workflows/rust-windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --lib --release
