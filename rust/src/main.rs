@@ -84,7 +84,7 @@ struct Profile {
 
 #[derive(Default)]
 struct App {
-    timing:Timing,
+    timing: Timing,
     settings: bool,
     auto_mode: usize,
     other: Profile,
@@ -229,7 +229,7 @@ impl App {
         let interval = number(&get(w, 20), 0.1, 3_600_000.).ok_or("Interval: 0.1 – 3600000 ms")?;
         if dry {
             return Ok(Plan {
-            timing:self.timing,
+                timing: self.timing,
                 points: vec![None],
                 repeat: true,
                 wait: Duration::ZERO,
@@ -280,7 +280,7 @@ impl App {
             Duration::ZERO
         };
         Ok(Plan {
-            timing:self.timing,
+            timing: self.timing,
             points,
             repeat: self.mode != 2,
             wait,
@@ -421,8 +421,12 @@ impl App {
                 self.theme(w);
             }
             80..=82 if self.settings && self.worker.is_none() => {
-                self.timing=match id {80=>Timing::Eco,81=>Timing::Balanced,_=>Timing::Ultra};
-                set(w,13,"");
+                self.timing = match id {
+                    80 => Timing::Eco,
+                    81 => Timing::Balanced,
+                    _ => Timing::Ultra,
+                };
+                set(w, 13, "");
             }
             42 | 43 | 54 => {
                 let options: Vec<&str> = match id {
@@ -737,11 +741,15 @@ mod tests {
             });
             assert_eq!(get(w, 45), "Add point");
             SendMessageW(w, WM_COMMAND, 72, 0);
-            for (id,mode) in [(82,Timing::Ultra),(80,Timing::Eco),(81,Timing::Balanced)] {
-                SendMessageW(w,WM_COMMAND,id,0);
-                APP.with(|a|{
-                    assert_eq!(a.borrow().plan(w,true).unwrap().timing,mode);
-                    assert_eq!(a.borrow().plan(w,false).unwrap().timing,mode);
+            for (id, mode) in [
+                (82, Timing::Ultra),
+                (80, Timing::Eco),
+                (81, Timing::Balanced),
+            ] {
+                SendMessageW(w, WM_COMMAND, id, 0);
+                APP.with(|a| {
+                    assert_eq!(a.borrow().plan(w, true).unwrap().timing, mode);
+                    assert_eq!(a.borrow().plan(w, false).unwrap().timing, mode);
                 });
             }
             SendMessageW(w, WM_HOTKEY, 1, 0);

@@ -60,7 +60,12 @@ pub struct Progress {
 struct Timer(HANDLE, Duration);
 impl Timer {
     fn new(mode: Timing) -> Self {
-        unsafe { Self(CreateWaitableTimerExW(null(), null(), 2, TIMER_ALL_ACCESS),mode.spin_budget()) }
+        unsafe {
+            Self(
+                CreateWaitableTimerExW(null(), null(), 2, TIMER_ALL_ACCESS),
+                mode.spin_budget(),
+            )
+        }
     }
 
     fn until(&self, target: Instant, p: &Progress) -> bool {
@@ -236,7 +241,9 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
     if let Some(mut file) = log {
         file.flush().map_err(|e| e.to_string())?;
     }
-    if plan.dry && index==1 {return Ok("TEST  •  Interval ≥ test duration".into());}
+    if plan.dry && index == 1 {
+        return Ok("TEST  •  Interval ≥ test duration".into());
+    }
     if plan.dry && index > 1 {
         let elapsed = first.unwrap().elapsed().as_secs_f64();
         return Ok(format!(
@@ -254,7 +261,7 @@ mod tests {
     use super::*;
     fn demo() -> Plan {
         Plan {
-            timing:Timing::Balanced,
+            timing: Timing::Balanced,
             points: vec![None],
             repeat: true,
             wait: Duration::ZERO,
@@ -269,14 +276,14 @@ mod tests {
     }
     #[test]
     fn all_modes_respect_deadlines_and_stop() {
-        for mode in [Timing::Eco,Timing::Balanced,Timing::Ultra] {
-            let timer=Timer::new(mode);
-            let p=Progress::default();
-            let target=Instant::now()+Duration::from_millis(5);
-            assert!(timer.until(target,&p));
-            assert!(Instant::now()>=target);
-            p.stop.store(true,Relaxed);
-            assert!(!timer.until(Instant::now()+Duration::from_secs(1),&p));
+        for mode in [Timing::Eco, Timing::Balanced, Timing::Ultra] {
+            let timer = Timer::new(mode);
+            let p = Progress::default();
+            let target = Instant::now() + Duration::from_millis(5);
+            assert!(timer.until(target, &p));
+            assert!(Instant::now() >= target);
+            p.stop.store(true, Relaxed);
+            assert!(!timer.until(Instant::now() + Duration::from_secs(1), &p));
         }
     }
     #[test]

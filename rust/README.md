@@ -1,4 +1,4 @@
-# AutoClicker Pro 2.0.3 • Windows x64 beta
+# AutoClicker Pro 2.0.4 • Windows x64 beta
 
 این نسخه مستقل از پایتون است. در [اجراهای ویندوز](https://github.com/mim-asli/AutoClicker-Pro/actions/workflows/rust-windows.yml?query=branch%3Arust-rewrite) آخرین اجرای موفق شاخهٔ `rust-rewrite` را باز کنید. پس از ورود به گیت‌هاب، از بخش Artifacts یکی از دو فایل زیر را بگیرید و از حالت فشرده خارج کنید.
 
@@ -12,6 +12,16 @@
 - **کلیک خودکار** برای تکرار در مکان فعلی ماوس یا یک نقطهٔ ثابت است. شروع فوری پیش‌فرض این تب است.
 - **زمان‌بندی چندنقطه‌ای** فهرست نقاط را یک بار به ترتیب اجرا می‌کند. ساعت شروع را بررسی کنید یا برای اجرای فوری، گزینهٔ «زمان‌بندی شروع» را خاموش کنید. [نمای زمان‌بندی](screens/sequence.png)
 - **تنظیمات** برای تغییر میانبر، صدا، رنگ، روشنایی، گزارش CSV و بررسی ساعت است. در این تب میانبر شروع غیرفعال است. [نمای تنظیمات](screens/settings.png)
+
+در تب **تنظیمات**، حالت تایمر برای هر دو تب و «تست بدون کلیک» مشترک است. انتخاب شما تا بستن کامل برنامه حفظ می‌شود.
+
+| حالت | کاربرد |
+| --- | --- |
+| کم‌مصرف | برای اجراهای طولانی، بدون انتظار فعال |
+| متعادل | حالت پیش‌فرض، با حداکثر نیم میلی‌ثانیه انتظار فعال در پایان هر فاصله |
+| دقت بالا | با حداکثر سه میلی‌ثانیه انتظار فعال در پایان هر فاصله. در فاصله‌های کوتاه ممکن است یک هستهٔ پردازنده را کامل درگیر کند. |
+
+برای مقایسه روی سیستم خودتان، فاصلهٔ یکسانی وارد کنید و برای هر حالت «تست بدون کلیک» را بزنید. زمان آغاز اجرای برنامه از میانگین تأخیر حذف شده است.
 
 زمان، فاصله، نوع کلیک و مختصات دو تب اول تا وقتی برنامه باز است جداگانه حفظ می‌شوند. قبل از تعویض تب، اجرای جاری را متوقف کنید.
 
@@ -47,12 +57,26 @@ Closing hides the window. Left-click the notification icon to reopen or right-cl
 
 Run `cargo run --locked --release --example timing` and `python timing.py` from this directory on Windows. They exercise the Rust wait loop and the original Python wait function in the same checkout. Neither sends clicks.
 
-[Windows x64 measurements](https://github.com/mim-asli/AutoClicker-Pro/actions/runs/51008796170) on a single hosted runner, in Rust, Python, Python, Rust order. Each cell gives the range of the two run medians, in microseconds late.
+Settings → Timer mode controls both click tabs and the timing test. Eco waits on the OS timer without spinning. Balanced (default) spins for at most the last 500 µs, and Ultra for the last 3 ms. At short intervals Ultra may use an entire logical processor. The timing test excludes the initial startup delay from its mean and maximum.
 
-| Requested interval | Samples per run | Python | Rust |
-| --- | ---: | ---: | ---: |
-| 1 ms | 1000 | 0.7 | 31.8–33.7 |
-| 10 ms | 200 | 1.5 | 74.9–78.5 |
-| 100 ms | 40 | 3.7–3.9 | 169.6–179.0 |
+[Windows x64 measurements](https://github.com/mim-asli/AutoClicker-Pro/actions/runs/51010368568) on a single hosted runner. The order was Rust 2.0.3, Python, Eco, Balanced, Ultra, then the reverse. Each interval used 1000, 200 and 40 samples per run for 1, 10 and 100 ms respectively. Columns show ranges of the two per-run statistics. CPU is process time divided by wall time relative to one logical processor.
 
-Python spends more time spinning. At 10 ms it used 28.1–29.7% of one logical processor. Rust process CPU time at this interval was below the measurement resolution. These results depend on machine load, OS timers and wait strategy. They do not measure SendInput delivery, application response or language performance in general.
+| Interval (ms) | Wait implementation | Median late (µs) | P95 late (µs) | CPU (%) |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Rust 2.0.3 | 52.9–62.1 | 559.8–581.5 | 0.0 |
+| 1 | Python | 0.6 | 1.2 | 98.3–99.8 |
+| 1 | Eco | 551.4–553.1 | 567.8–568.2 | 1.0 |
+| 1 | Balanced | 48.1–51.3 | 61.9–63.7 | 9.0 |
+| 1 | Ultra | 0.0 | 0.1–0.2 | 98.4–99.9 |
+| 10 | Rust 2.0.3 | 115.1–119.9 | 601.3–607.0 | 0.8 |
+| 10 | Python | 1.1–1.3 | 3.3–3.5 | 26.5–27.3 |
+| 10 | Eco | 116.0–117.5 | 615.0–620.9 | 0.0–0.8 |
+| 10 | Balanced | 0.0 | 121.8–123.9 | 1.6–2.3 |
+| 10 | Ultra | 0.0 | 0.1–0.2 | 25.8–26.6 |
+| 100 | Rust 2.0.3 | 186.5–191.0 | 419.5–444.3 | 0.4 |
+| 100 | Python | 2.4–3.5 | 5.0 | 1.2–3.1 |
+| 100 | Eco | 231.3–384.8 | 524.4–706.5 | 0.0–0.4 |
+| 100 | Balanced | 0.1 | 14.0–47.4 | 0.0–0.4 |
+| 100 | Ultra | 0.0–0.1 | 0.1 | 0.0–3.1 |
+
+Times are rounded to tenths of a microsecond. Values near zero are limited by clock resolution and measurement overhead. CPU counters are coarse over short runs. The Python measurement includes the call into the wait function. These results describe wait strategies on this runner, not general language performance or end-to-end input latency.
