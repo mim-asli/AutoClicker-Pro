@@ -16,16 +16,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
-          cargo fmt
-          cargo generate-lockfile
-          foreach ($file in "Cargo.lock", "src/lib.rs", "src/engine.rs", "src/main.rs") {
-            Write-Output "BEGIN-FORMATTED-$file"
-            Get-Content -Encoding UTF8 $file
-            Write-Output "END-FORMATTED-$file"
-          }
-      - run: cargo test --release
-      - run: cargo build --release
+      - run: cargo fmt --check
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
       - uses: actions/upload-artifact@v6
         with:
           name: AutoClicker-Pro-Windows-x64

@@ -1,7 +1,13 @@
 use autoclicker_pro::micros;
 use std::{
-    fs::{File, OpenOptions}, io::{BufWriter, Write}, mem::size_of, ptr::null,
-    sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}},
+    fs::{File, OpenOptions},
+    io::{BufWriter, Write},
+    mem::size_of,
+    ptr::null,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
@@ -41,7 +47,9 @@ impl Timer {
     fn until(&self, target: Instant, p: &Progress) -> bool {
         while !p.stop.load(Relaxed) {
             let left = target.saturating_duration_since(Instant::now());
-            if left.is_zero() { return true; }
+            if left.is_zero() {
+                return true;
+            }
             if left <= Duration::from_micros(180) {
                 std::hint::spin_loop();
                 continue;
@@ -49,8 +57,12 @@ impl Timer {
             let part = (left - Duration::from_micros(120)).min(Duration::from_millis(15));
             let due = -(part.as_nanos() as i64 / 100);
             unsafe {
-                if !self.0.is_null() && SetWaitableTimer(self.0, &due, 0, None, null(), 0) != 0
-                    && WaitForSingleObject(self.0, 50) == WAIT_OBJECT_0 { continue; }
+                if !self.0.is_null()
+                    && SetWaitableTimer(self.0, &due, 0, None, null(), 0) != 0
+                    && WaitForSingleObject(self.0, 50) == WAIT_OBJECT_0
+                {
+                    continue;
+                }
             }
             std::thread::sleep(part);
         }
@@ -59,57 +71,89 @@ impl Timer {
 }
 impl Drop for Timer {
     fn drop(&mut self) {
-        if !self.0.is_null() { unsafe { CloseHandle(self.0); } }
+        if !self.0.is_null() {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
     }
 }
 
 fn mouse(flags: u32) -> INPUT {
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT {
-        dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0,
-    }}}
-}
-
-fn send(point: Option<Point>, button: usize, double: bool, p: &Progress) -> Result<u32,String> {
-    let (down, up) = [(MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_LEFTUP),
-        (MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_RIGHTUP),
-        (MOUSEEVENTF_MIDDLEDOWN,MOUSEEVENTF_MIDDLEUP)][button];
-    let events = [mouse(down),mouse(up),mouse(down),mouse(up)];
-    let n = if double { 4 } else { 2 };
-    unsafe {
-        if let Some((x,y)) = point {
-            let mut pos = std::mem::zeroed();
-            if SetPhysicalCursorPos(x,y) == 0 || GetPhysicalCursorPos(&mut pos) == 0
-                || pos.x != x || pos.y != y {
-                return Err(format!("Cursor ({x}, {y})"));
-            }
-        }
-        if p.stop.load(Relaxed) { return Ok(0); }
-        let size = size_of::<INPUT>() as i32;
-        let sent = SendInput(n,events.as_ptr(),size);
-        if sent != n {
-            if sent%2 != 0 { SendInput(1,&events[1],size); }
-            p.count.fetch_add((sent/2) as u64,Relaxed);
-            return Err(format!("SendInput {sent}/{n}"));
-        }
-        Ok(sent/2)
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
     }
 }
 
-fn logfile() -> Result<BufWriter<File>,String> {
-    let mut path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?);
+fn send(point: Option<Point>, button: usize, double: bool, p: &Progress) -> Result<u32, String> {
+    let (down, up) = [
+        (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+    ][button];
+    let events = [mouse(down), mouse(up), mouse(down), mouse(up)];
+    let n = if double { 4 } else { 2 };
+    unsafe {
+        if let Some((x, y)) = point {
+            let mut pos = std::mem::zeroed();
+            if SetPhysicalCursorPos(x, y) == 0
+                || GetPhysicalCursorPos(&mut pos) == 0
+                || pos.x != x
+                || pos.y != y
+            {
+                return Err(format!("Cursor ({x}, {y})"));
+            }
+        }
+        if p.stop.load(Relaxed) {
+            return Ok(0);
+        }
+        let size = size_of::<INPUT>() as i32;
+        let sent = SendInput(n, events.as_ptr(), size);
+        if sent != n {
+            if sent % 2 != 0 {
+                SendInput(1, &events[1], size);
+            }
+            p.count.fetch_add((sent / 2) as u64, Relaxed);
+            return Err(format!("SendInput {sent}/{n}"));
+        }
+        Ok(sent / 2)
+    }
+}
+
+fn logfile() -> Result<BufWriter<File>, String> {
+    let mut path =
+        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?);
     path.push("AutoClickerPro");
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-    path.push(format!("clicks-{}.csv",micros()));
-    let file = OpenOptions::new().create_new(true).write(true).open(path).map_err(|e| e.to_string())?;
+    path.push(format!("clicks-{}.csv", micros()));
+    let file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| e.to_string())?;
     let mut out = BufWriter::new(file);
-    writeln!(out,"dispatch_unix_us,return_unix_us,late_us,clicks").map_err(|e| e.to_string())?;
+    writeln!(out, "dispatch_unix_us,return_unix_us,late_us,clicks").map_err(|e| e.to_string())?;
     Ok(out)
 }
 
-pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String,String> {
+pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String, String> {
     let p = &*progress;
     let timer = Timer::new();
-    let mut log = if plan.log && !plan.dry { Some(logfile()?) } else { None };
+    let mut log = if plan.log && !plan.dry {
+        Some(logfile()?)
+    } else {
+        None
+    };
     let mut deadline = start + plan.wait;
     let mut rng = micros() as u64;
     let mut index = 0;
@@ -119,37 +163,64 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
     let mut end = None;
     while timer.until(end.map_or(deadline, |t: Instant| t.min(deadline)), p) {
         let now = Instant::now();
-        if end.is_some_and(|t| now >= t) { break; }
+        if end.is_some_and(|t| now >= t) {
+            break;
+        }
         if first.is_none() {
             first = Some(now);
             end = plan.limit.map(|d| now + d);
-            p.active.store(true,Relaxed);
+            p.active.store(true, Relaxed);
         }
         let late = now.saturating_duration_since(deadline).as_micros() as u64;
         let before = micros();
-        let count = if plan.dry { 1 } else { send(plan.points[if plan.repeat { 0 } else { index }],plan.button,plan.double,p)? };
-        if count == 0 { break; }
-        if let Some(file) = &mut log {
-            writeln!(file,"{before},{},{late},{count}",micros()).map_err(|e| e.to_string())?;
+        let count = if plan.dry {
+            1
+        } else {
+            send(
+                plan.points[if plan.repeat { 0 } else { index }],
+                plan.button,
+                plan.double,
+                p,
+            )?
+        };
+        if count == 0 {
+            break;
         }
-        p.count.fetch_add(count as u64,Relaxed);
-        p.late.store(late,Relaxed);
+        p.count.fetch_add(count as u64, Relaxed);
+        if let Some(file) = &mut log {
+            writeln!(file, "{before},{},{late},{count}", micros()).map_err(|e| e.to_string())?;
+        }
+        p.late.store(late, Relaxed);
         worst = worst.max(late);
         total += late as u128;
         index += 1;
-        if !plan.repeat && index == plan.points.len() { break; }
-        if plan.jitter {
-            rng ^= rng<<13; rng ^= rng>>7; rng ^= rng<<17;
+        if !plan.repeat && index == plan.points.len() {
+            break;
         }
-        let delta = if plan.jitter { (rng%20001) as i64 - 10000 } else { 0 };
+        if plan.jitter {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+        }
+        let delta = if plan.jitter {
+            (rng % 20001) as i64 - 10000
+        } else {
+            0
+        };
         let gap = (plan.interval.as_micros() as i64 + delta).max(100);
         deadline = now + Duration::from_micros(gap as u64);
     }
-    if let Some(mut file) = log { file.flush().map_err(|e| e.to_string())?; }
+    if let Some(mut file) = log {
+        file.flush().map_err(|e| e.to_string())?;
+    }
     if plan.dry && index > 0 {
         let elapsed = first.unwrap().elapsed().as_secs_f64();
-        return Ok(format!("TEST  •  {:.1} Hz    avg {} µs    max {} µs",
-            index as f64 / elapsed, total/index as u128, worst));
+        return Ok(format!(
+            "TEST  •  {:.1} Hz    avg {} µs    max {} µs",
+            index as f64 / elapsed,
+            total / index as u128,
+            worst
+        ));
     }
     Ok(String::new())
 }
@@ -158,22 +229,31 @@ pub fn run(plan: Plan, progress: Arc<Progress>, start: Instant) -> Result<String
 mod tests {
     use super::*;
     fn demo() -> Plan {
-        Plan { points: vec![None], repeat:true, wait:Duration::ZERO,
-            interval:Duration::from_millis(2),limit:Some(Duration::from_millis(40)),
-            button:0,double:false,jitter:false,dry:true,log:false }
+        Plan {
+            points: vec![None],
+            repeat: true,
+            wait: Duration::ZERO,
+            interval: Duration::from_millis(2),
+            limit: Some(Duration::from_millis(40)),
+            button: 0,
+            double: false,
+            jitter: false,
+            dry: true,
+            log: false,
+        }
     }
     #[test]
     fn dry_run_stops() {
         let p = Arc::new(Progress::default());
-        let report = run(demo(),p.clone(),Instant::now()).unwrap();
+        let report = run(demo(), p.clone(), Instant::now()).unwrap();
         assert!(report.contains("Hz"));
         assert!(p.count.load(Relaxed) > 0);
     }
     #[test]
     fn cancellation_prevents_first_event() {
         let p = Arc::new(Progress::default());
-        p.stop.store(true,Relaxed);
-        run(demo(),p.clone(),Instant::now()).unwrap();
-        assert_eq!(p.count.load(Relaxed),0);
+        p.stop.store(true, Relaxed);
+        run(demo(), p.clone(), Instant::now()).unwrap();
+        assert_eq!(p.count.load(Relaxed), 0);
     }
 }
