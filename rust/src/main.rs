@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 mod engine;
-mod view;
 mod picker;
+mod view;
 
 use autoclicker_pro::{clock, delay, micros, parse_clock, sample, DAY};
 use engine::{Plan, Point, Progress};
@@ -101,8 +101,8 @@ struct App {
     key: usize,
     registered: bool,
     picking: bool,
-    overlay:isize,
-    pressed_point:Option<Point>,
+    overlay: isize,
+    pressed_point: Option<Point>,
     tray: bool,
     dry: bool,
     bg: isize,
@@ -371,7 +371,9 @@ impl App {
             }
             self.labels(w);
         }
-        if self.picking {return;}
+        if self.picking {
+            return;
+        }
         if self.worker.as_ref().is_some_and(|j| j.is_finished()) {
             let result = self
                 .worker
@@ -469,7 +471,10 @@ impl App {
                 set(w, 13, "");
             }
             61..=62 => self.mode = (62 - id) as usize,
-            45 => {self.pick(w);return;}
+            45 => {
+                self.pick(w);
+                return;
+            }
             46 => self.scheduled = !self.scheduled,
             47 => self.jitter = !self.jitter,
             48 => set(w, 30, ""),
@@ -560,7 +565,9 @@ unsafe extern "system" fn proc(w: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT if a.bg != 0 => {
                 return Some(a.edit_color(wp as _, lp as _))
             }
-            WM_CLOSE if a.picking => {PostMessageW(a.overlay as HWND,WM_CLOSE,0,0);}
+            WM_CLOSE if a.picking => {
+                PostMessageW(a.overlay as HWND, WM_CLOSE, 0, 0);
+            }
             WM_CLOSE => {
                 a.picking = false;
                 a.labels(w);
@@ -694,25 +701,25 @@ mod tests {
             SendMessageW(w, WM_COMMAND, 71, 0);
             assert_eq!(get(w, 30), "");
             // Exercise actual window messages without injecting desktop input.
-            let open_picker=|| {
-                SendMessageW(w,WM_COMMAND,45,0);
-                let popup=APP.with(|cell|cell.borrow().overlay as HWND);
+            let open_picker = || {
+                SendMessageW(w, WM_COMMAND, 45, 0);
+                let popup = APP.with(|cell| cell.borrow().overlay as HWND);
                 assert!(!popup.is_null());
                 popup
             };
-            for (x,y) in [(10i32,20i32),(30,40)]{
-                let popup=open_picker();
-                let mut pt=POINT{x,y};
-                ScreenToClient(popup,&mut pt);
-                let pos=(pt.x | (pt.y<<16)) as isize;
-                SendMessageW(popup,WM_LBUTTONDOWN,0,pos);
-                SendMessageW(popup,WM_LBUTTONUP,0,pos+1);
-                assert_eq!(IsWindow(popup),0);
+            for (x, y) in [(10i32, 20i32), (30, 40)] {
+                let popup = open_picker();
+                let mut pt = POINT { x, y };
+                ScreenToClient(popup, &mut pt);
+                let pos = (pt.x | (pt.y << 16)) as isize;
+                SendMessageW(popup, WM_LBUTTONDOWN, 0, pos);
+                SendMessageW(popup, WM_LBUTTONUP, 0, pos + 1);
+                assert_eq!(IsWindow(popup), 0);
             }
-            assert_eq!(get(w,30),"10, 20\r\n30, 40");
-            SendMessageW(open_picker(),WM_RBUTTONUP,0,0);
-            SendMessageW(open_picker(),WM_KEYDOWN,VK_ESCAPE as usize,0);
-            assert_eq!(get(w,30),"10, 20\r\n30, 40");
+            assert_eq!(get(w, 30), "10, 20\r\n30, 40");
+            SendMessageW(open_picker(), WM_RBUTTONUP, 0, 0);
+            SendMessageW(open_picker(), WM_KEYDOWN, VK_ESCAPE as usize, 0);
+            assert_eq!(get(w, 30), "10, 20\r\n30, 40");
             set(w, 20, "120");
             APP.with(|cell| {
                 let a = cell.borrow();
@@ -731,9 +738,9 @@ mod tests {
             APP.with(|cell| assert!(!cell.borrow().scheduled));
             SendMessageW(w, WM_COMMAND, 62, 0);
             assert_eq!(get(w, 45), "Pick point");
-            SendMessageW(open_picker(),WM_KEYDOWN,VK_SPACE as usize,0);
-            assert_eq!(APP.with(|cell| cell.borrow().mode),1);
-            assert_eq!(parse_points(&get(w,30)).unwrap().len(),1);
+            SendMessageW(open_picker(), WM_KEYDOWN, VK_SPACE as usize, 0);
+            assert_eq!(APP.with(|cell| cell.borrow().mode), 1);
+            assert_eq!(parse_points(&get(w, 30)).unwrap().len(), 1);
             SendMessageW(w, WM_COMMAND, 41, 0);
             assert_eq!(get(w, 41), "Dark");
             SendMessageW(w, WM_COMMAND, 49, 0);

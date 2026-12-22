@@ -5,7 +5,13 @@ fn cpu() -> f64 {
     unsafe {
         let [mut start, mut end, mut kernel, mut user] = std::mem::zeroed();
         assert_ne!(
-            GetProcessTimes(GetCurrentProcess(), &mut start, &mut end, &mut kernel, &mut user),
+            GetProcessTimes(
+                GetCurrentProcess(),
+                &mut start,
+                &mut end,
+                &mut kernel,
+                &mut user
+            ),
             0
         );
         let ticks = |t: windows_sys::Win32::Foundation::FILETIME| {
@@ -29,6 +35,10 @@ fn main() {
         }
         let pct = 100. * (cpu() - before) / wall.elapsed().as_secs_f64();
         samples.sort_by(f64::total_cmp);
-        println!("TIMING Rust {ms}ms n={n} median={:.1}us p95={:.1}us cpu={pct:.1}%", samples[n/2], samples[n*95/100-1]);
+        println!(
+            "TIMING Rust {ms}ms n={n} median={:.1}us p95={:.1}us cpu={pct:.1}%",
+            samples[n / 2],
+            samples[n * 95 / 100 - 1]
+        );
     }
 }

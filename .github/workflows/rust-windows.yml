@@ -16,13 +16,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: |
-          cargo fmt
-          foreach ($file in "src/main.rs", "src/picker.rs", "examples/timing.rs") {
-            Write-Output "BEGIN-FORMATTED-$file"
-            Get-Content -Encoding UTF8 $file
-            Write-Output "END-FORMATTED-$file"
-          }
+      - run: cargo fmt --check
       - run: cargo test --locked --release
       - run: cargo build --locked --release
       - uses: actions/upload-artifact@v6

@@ -42,3 +42,17 @@ The app uses a monotonic deadline after Start. Changes to system time, time zone
 CSV logs in `%LOCALAPPDATA%\AutoClickerPro` contain one row per dispatched batch, including Unix microseconds around cursor positioning and SendInput, scheduler lateness and completed click pairs. Double-click pairs share one row. Windows accepting a batch does not prove another application processed it. No coordinates or keystrokes are logged. Recording adds overhead and files can grow during long runs. The timing test skips cursor movement, SendInput, jitter and logging.
 
 Closing hides the window. Left-click the notification icon to reopen or right-click for Open, Start / Stop and Exit. Use Exit to stop and flush logs. Settings and NTP correction reset at exit.
+
+## Timer comparison
+
+Run `cargo run --locked --release --example timing` and `python timing.py` from this directory on Windows. They exercise the Rust wait loop and the original Python wait function in the same checkout. Neither sends clicks.
+
+[Windows x64 measurements](https://github.com/mim-asli/AutoClicker-Pro/actions/runs/51008796170) on a single hosted runner, in Rust, Python, Python, Rust order. Each cell gives the range of the two run medians, in microseconds late.
+
+| Requested interval | Samples per run | Python | Rust |
+| --- | ---: | ---: | ---: |
+| 1 ms | 1000 | 0.7 | 31.8–33.7 |
+| 10 ms | 200 | 1.5 | 74.9–78.5 |
+| 100 ms | 40 | 3.7–3.9 | 169.6–179.0 |
+
+Python spends more time spinning. At 10 ms it used 28.1–29.7% of one logical processor. Rust process CPU time at this interval was below the measurement resolution. These results depend on machine load, OS timers and wait strategy. They do not measure SendInput delivery, application response or language performance in general.
