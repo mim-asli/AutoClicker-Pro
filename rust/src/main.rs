@@ -21,7 +21,8 @@ type Worker = JoinHandle<Result<String,String>>;
 fn wide(s:&str)->Vec<u16> { s.encode_utf16().chain([0]).collect() }
 fn local_us()->i64 {
     unsafe {
-        let t = GetLocalTime();
+        let mut t = zeroed();
+        GetLocalTime(&mut t);
         let unix = micros();
         let local = ((t.wHour as i64*60+t.wMinute as i64)*60+t.wSecond as i64)*1_000_000;
         let zone = (local - unix.rem_euclid(DAY) + 30_000_000).div_euclid(60_000_000);
@@ -163,8 +164,9 @@ impl App {
         set(w,56,t("تست بدون کلیک","Timing test"));
         set(w,57,[t("سبز","Green"),t("آبی","Blue"),t("بنفش","Purple")][self.accent]);
         set(w,14,t("مدت صفر یعنی نامحدود • برای خروج راست‌کلیک روی آیکون کنار ساعت","0 s = unlimited    •    Close to tray    •    Right-click tray icon to exit"));
+        EnableWindow(GetDlgItem(w,55),(!self.picking && self.ntp.is_none()) as i32);
         for id in [20,21,22,23,30,42,43,44,45,46,47,48,50,51,52,54,56] {
-            EnableWindow(GetDlgItem(w,id),(self.worker.is_none() && !(self.ntp.is_some() && (id==51||id==52))) as i32);
+            EnableWindow(GetDlgItem(w,id),(self.worker.is_none() && !(self.ntp.is_some() && (id==51||id==52||id==56))) as i32);
         }
     }
     unsafe fn plan(&self,w:HWND,dry:bool)->Result<Plan,&'static str> {
@@ -197,6 +199,10 @@ impl App {
             return;
         }
         if self.picking || self.ntp.is_some() { return; }
+        if !dry && !self.registered {
+            set(w,13,self.tr("ابتدا میانبر توقف را فعال کنید","Choose an available stop hotkey first"));
+            return;
+        }
         let plan=match self.plan(w,dry) {
             Ok(v)=>v,Err(e)=>{ set(w,13,e); return; }
         };
@@ -225,6 +231,7 @@ impl App {
         if self.picking {
             if GetAsyncKeyState(VK_ESCAPE as i32)<0 {
                 self.picking=false;
+                self.labels(w);
                 set(w,13,"");
             } else if GetAsyncKeyState(VK_SPACE as i32)<0 {
                 let mut pt=zeroed();
@@ -300,7 +307,7 @@ impl App {
 unsafe extern "system" fn proc(w:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
     if msg==WM_DESTROY { PostQuitMessage(0);return 0; }
     if msg==WM_APP+2 {
-        APP.with(|cell|cell.borrow_mut().cleanup(w));
+        if !APP.with(|cell|cell.try_borrow_mut().map(|mut a|a.cleanup(w)).is_ok()) {return 0;}
         DestroyWindow(w);
         return 0;
     }
@@ -326,6 +333,7 @@ unsafe extern "system" fn proc(w:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
             }
             WM_CLOSE=>{
                 a.picking=false;
+                a.labels(w);
                 if notify(w,NIM_ADD) { a.tray=true;ShowWindow(w,SW_HIDE); }
                 else {PostMessageW(w,WM_APP+2,0,0);}
             }

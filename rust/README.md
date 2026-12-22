@@ -1,0 +1,30 @@
+# AutoClicker Pro 2.0 • Windows x64 beta
+
+این نسخه مستقل از پایتون است. در [اجراهای ویندوز](https://github.com/mim-asli/AutoClicker-Pro/actions/workflows/rust-windows.yml?query=branch%3Arust-rewrite) آخرین اجرای موفق شاخهٔ `rust-rewrite` را باز کنید. پس از ورود به گیت‌هاب، از بخش Artifacts فایل **AutoClicker-Pro-Windows-x64** را بگیرید، از حالت فشرده خارج کنید و `AutoClickerPro.exe` را اجرا کنید.
+
+## راهنمای فارسی
+
+- برای شروع، «تست بدون کلیک» را بزنید. این آزمون دو ثانیه‌ای تنها زمان‌بندی را می‌سنجد. نرخ نمایش‌داده‌شده تعداد کلیک‌های دریافت‌شده توسط برنامهٔ مقصد نیست.
+- برای اولین اجرای واقعی، مدت را روی ۱ ثانیه تنظیم کنید و یک پنجرهٔ آزمایشی را هدف بگیرید. در حالت مکان فعلی ابتدا نشانگر را به مقصد ببرید و از F6 استفاده کنید. برای توقف مجدد کلید را بزنید. علامت ! یعنی میانبر ثبت نشده است.
+- با کلیک روی گزینهٔ مکان، حالت «نقطه ثابت» یا «توالی نقاط» را انتخاب کنید. «انتخاب» را بزنید، نشانگر را حرکت دهید و Space را بزنید. Esc انتخاب را لغو می‌کند. در حالت توالی می‌توانید چند نقطه اضافه کنید. هر خط شامل دو عدد صحیح با کامای انگلیسی است. مختصات منفی هم پذیرفته می‌شود.
+- حالت توالی هر نقطه را یک بار به ترتیب اجرا می‌کند. در دو حالت دیگر، مدت صفر به معنی تکرار تا توقف دستی است. هنگام فعال بودن گزینهٔ تصادفی، فاصله تا ۱۰ میلی‌ثانیه کم یا زیاد می‌شود.
+- «بررسی زمان» یک درخواست به ntp.time.ir می‌فرستد. اختلاف معتبر را در برنامه اعمال می‌کند و ساعت ویندوز را تغییر نمی‌دهد. با «حذف تصحیح» به ساعت سیستم برگردید. برای زمان‌بندی، از ارقام انگلیسی و قالب `09:00:00.123456` استفاده کنید. آفست منفی اجرا را جلو می‌اندازد. اگر زمان گذشته باشد، شمارش معکوس تا روز بعد خواهد بود.
+- فعال‌سازی CSV اختیاری است. زمان‌های ثبت‌شده متعلق به فراخوانی ویندوز هستند. برای خروج کامل، روی آیکون کنار ساعت راست‌کلیک کنید و «خروج» را بزنید. بستن پنجره کلیک را متوقف نمی‌کند.
+
+## Build and operate
+
+From this directory on Windows x64 with stable Rust MSVC and Visual Studio C++ build tools:
+
+```powershell
+cargo test --release
+cargo build --release
+.\target\release\AutoClickerPro.exe
+```
+
+Use **English** to switch language. Buttons cycle through modes. Select a mouse button, single or double, and an interval in milliseconds (0.1–3,600,000). For a safe first check run **Timing test**. For actual input, set a short duration and use F6 with the pointer over a harmless target. Fixed and sequence positions use physical desktop pixels. Select **Pick**, move the pointer and press Space without changing focus. The sequence runs once. A double sends two down/up pairs per step.
+
+The app uses a monotonic deadline after Start. Changes to system time, time zone or daylight saving after arming require stopping and rearming. Recheck the countdown before leaving it running. NTP is optional, uses one unauthenticated IPv4 sample over UDP 123, and rejects offsets over 60 seconds. Failed checks clear the correction. Positive manual offsets delay the target and negative values advance it. Microsecond input resolution does not guarantee microsecond delivery.
+
+CSV logs in `%LOCALAPPDATA%\AutoClickerPro` contain one row per dispatched batch, including Unix microseconds around cursor positioning and SendInput, scheduler lateness and completed click pairs. Double-click pairs share one row. Windows accepting a batch does not prove another application processed it. No coordinates or keystrokes are logged. Recording adds overhead and files can grow during long runs. The timing test skips cursor movement, SendInput, jitter and logging.
+
+Closing hides the window. Left-click the notification icon to reopen or right-click for Open, Start / Stop and Exit. Use Exit to stop and flush logs. Settings and NTP correction reset at exit.
