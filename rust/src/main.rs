@@ -246,7 +246,9 @@ impl App {
             }
             v
         };
-        let duration = if self.mode == 2 { 0.0 } else {
+        let duration = if self.mode == 2 {
+            0.0
+        } else {
             get(w, 21).trim().parse::<f64>().map_err(|_| "Duration")?
         };
         let limit = if duration == 0.0 || self.mode == 2 {
@@ -467,22 +469,28 @@ impl App {
                 }
             }
             70..=72 => {
-                if self.worker.is_some() || self.picking {return;}
+                if self.worker.is_some() || self.picking {
+                    return;
+                }
                 self.settings = id == 72;
                 if !self.settings && (id == 71) != (self.mode == 2) {
-                    if self.mode != 2 { self.auto_mode = self.mode; }
-                    self.mode = if id == 71 {2} else {self.auto_mode};
-                    for (control, stored) in [20,22,23,30].into_iter().zip(&mut self.other.inputs) {
-                        let current = get(w,control);
-                        set(w,control,stored);
-                        *stored=current;
+                    if self.mode != 2 {
+                        self.auto_mode = self.mode;
                     }
-                    std::mem::swap(&mut self.button,&mut self.other.button);
-                    std::mem::swap(&mut self.double,&mut self.other.double);
-                    std::mem::swap(&mut self.jitter,&mut self.other.jitter);
-                    std::mem::swap(&mut self.scheduled,&mut self.other.scheduled);
+                    self.mode = if id == 71 { 2 } else { self.auto_mode };
+                    for (control, stored) in
+                        [20, 22, 23, 30].into_iter().zip(&mut self.other.inputs)
+                    {
+                        let current = get(w, control);
+                        set(w, control, stored);
+                        *stored = current;
+                    }
+                    std::mem::swap(&mut self.button, &mut self.other.button);
+                    std::mem::swap(&mut self.double, &mut self.other.double);
+                    std::mem::swap(&mut self.jitter, &mut self.other.jitter);
+                    std::mem::swap(&mut self.scheduled, &mut self.other.scheduled);
                 }
-                set(w,13,"");
+                set(w, 13, "");
             }
             61..=62 => self.mode = (62 - id) as usize,
             45 => {
@@ -719,27 +727,27 @@ mod tests {
             assert_eq!(get(w, 20), "100");
             SendMessageW(w, WM_COMMAND, 40, 0);
             assert_eq!(get(w, 55), "Start");
-            set(w,30,"8, 9");
-            SendMessageW(w,WM_COMMAND,61,0);
+            set(w, 30, "8, 9");
+            SendMessageW(w, WM_COMMAND, 61, 0);
             SendMessageW(w, WM_COMMAND, 71, 0);
-            assert_eq!(get(w,30),"");
-            set(w,30,"10, 20\r\n30, 40");
-            set(w,20,"120");
+            assert_eq!(get(w, 30), "");
+            set(w, 30, "10, 20\r\n30, 40");
+            set(w, 20, "120");
             APP.with(|cell| {
-                let a=cell.borrow();
-                let plan=a.plan(w,false).unwrap();
-                assert_eq!(plan.points.len(),2);
+                let a = cell.borrow();
+                let plan = a.plan(w, false).unwrap();
+                assert_eq!(plan.points.len(), 2);
                 assert!(!plan.repeat);
                 assert!(a.scheduled);
             });
             assert_eq!(get(w, 45), "Add point");
             SendMessageW(w, WM_COMMAND, 72, 0);
             SendMessageW(w, WM_HOTKEY, 1, 0);
-            APP.with(|cell|assert!(cell.borrow().worker.is_none()));
+            APP.with(|cell| assert!(cell.borrow().worker.is_none()));
             SendMessageW(w, WM_COMMAND, 70, 0);
-            assert_eq!(get(w,30),"8, 9");
-            assert_eq!(get(w,20),"100");
-            APP.with(|cell|assert!(!cell.borrow().scheduled));
+            assert_eq!(get(w, 30), "8, 9");
+            assert_eq!(get(w, 20), "100");
+            APP.with(|cell| assert!(!cell.borrow().scheduled));
             SendMessageW(w, WM_COMMAND, 62, 0);
             assert_eq!(get(w, 45), "Pick point");
             SendMessageW(w, WM_COMMAND, 41, 0);
